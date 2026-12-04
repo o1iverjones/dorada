@@ -25,6 +25,7 @@ import { toast } from "../../hooks/use-toast.js";
 import { Pencil, Plus, X } from "lucide-react";
 import { AdminNotesCard } from "../../components/shared/AdminNotesCard.js";
 import { ActivityLogCard } from "../../components/shared/ActivityLogCard.js";
+import { DeactivateCard } from "../../components/shared/DeactivateCard.js";
 
 interface Claim {
   id: string;
@@ -340,7 +341,12 @@ export function PatientDetailPage() {
 
       {/* Appointment history */}
       <Card>
-        <CardHeader><CardTitle>{t("patients.appointment_history")}</CardTitle></CardHeader>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <CardTitle>{t("patients.appointment_history")}</CardTitle>
+          <Button size="sm" onClick={() => navigate("/appointments/new", { state: { prefill: { patient_id: id } } })}>
+            <Plus className="h-4 w-4 mr-1" />{t("patients.new_appointment")}
+          </Button>
+        </CardHeader>
         <CardContent className="p-0">
           {!appts?.data.length ? (
             <p className="text-sm text-muted-foreground px-6 py-4">{t("patients.no_appointments")}</p>
@@ -392,6 +398,8 @@ export function PatientDetailPage() {
         <AdminNotesCard entity="patient" id={id!} legacyNote={(p.notes as string | null) ?? null} legacyTag="Imported" />
         <ActivityLogCard entity="patient" id={id!} />
       </div>
+
+      <DeactivateCard entity="patient" id={id!} isActive={(p.is_active as boolean) !== false} />
 
       {/* Edit patient — Dialog on mobile only */}
       <Dialog open={editing && isMobile} onOpenChange={(open) => { if (!open) setEditing(false); }}>

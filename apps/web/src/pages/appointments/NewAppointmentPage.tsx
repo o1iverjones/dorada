@@ -8,7 +8,7 @@ import { useOrgTimezone, useShowLanguage } from "../../hooks/useSettings.js";
 import { fromTzDateTimeInput } from "../../lib/timezone.js";
 import { useClinics, useClinicDoctors } from "../../hooks/useClinics.js";
 import { useAgencies } from "../../hooks/useAgencies.js";
-import { usePatients } from "../../hooks/usePatients.js";
+import { usePatient, usePatients } from "../../hooks/usePatients.js";
 import { useSystemSettings, useInterpreterRates } from "../../hooks/useSettings.js";
 import { PageHeader } from "../../components/shared/PageHeader.js";
 import { AutocompleteInput } from "../../components/shared/AutocompleteInput.js";
@@ -17,10 +17,9 @@ import { Card, CardContent } from "../../components/ui/card.js";
 import { Button } from "../../components/ui/button.js";
 import { Input } from "../../components/ui/input.js";
 import { Label } from "../../components/ui/label.js";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "../../hooks/use-toast.js";
 import { DateTimePicker } from "../../components/ui/date-time-picker.js";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "../../components/ui/dialog.js";
 
 const LANGUAGES = ["Spanish", "French", "Tagalog", "Russian", "Mandarin"];
 
@@ -30,6 +29,7 @@ const schema = z.object({
   type_id: z.string().min(1),
   language: z.string().min(1),
   interpreter_type_required: z.enum(["certified", "qualified"]),
+  appointment_type: z.enum(["in_person", "telemed", "qme", "pt"]).nullish(),
   clinic_id: z.string().min(1),
   agency_id: z.string().min(1),
   patient_id: z.string().min(1),
@@ -52,12 +52,29 @@ export function NewAppointmentPage() {
 
   const { data: clinics } = useClinics({ limit: "500" });
   const { data: agencies } = useAgencies({ limit: "500" });
-  const { data: patients } = usePatients({ limit: "500" });
+  const { data: prefillPatient } = usePatient(prefill?.patient_id ?? "");
+  const [debouncedPatientSearch, setDebouncedPatientSearch] = useState("");
+  const patientSearchSeeded = useRef(false);
+  useEffect(() => {
+    if (prefillPatient && !patientSearchSeeded.current) {
+      const name = (prefillPatient as Record<string, unknown>).name as string;
+      if (name) setDebouncedPatientSearch(name);
+      patientSearchSeeded.current = true;
+    }
+  }, [prefillPatient]);
+  const patientDebounceRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const handlePatientSearch = useCallback((text: string) => {
+    clearTimeout(patientDebounceRef.current);
+    patientDebounceRef.current = setTimeout(() => setDebouncedPatientSearch(text), 250);
+  }, []);
+  const { data: patients } = usePatients({
+    limit: "50",
+    ...(debouncedPatientSearch ? { search: debouncedPatientSearch } : {}),
+  });
   const { data: settings } = useSystemSettings();
   const { data: ratesData } = useInterpreterRates();
 
   const [selectedClinicId, setSelectedClinicId] = useState<string>(prefill?.clinic_id ?? "");
-  const [pendingSubmit, setPendingSubmit] = useState<FormData | null>(null);
   const { data: clinicDoctors } = useClinicDoctors(selectedClinicId);
 
   const apptTypes = ((settings as Record<string, unknown> | undefined)?.appointment_types ?? []) as Array<{ id: string; name: string }>;
@@ -100,25 +117,18 @@ export function NewAppointmentPage() {
     }
   }, [showLanguage]); // intentionally omitting other deps
 
-  function onSubmit(data: FormData) {
-    setPendingSubmit(data);
-  }
-
-  async function confirmCreate() {
-    if (!pendingSubmit) return;
+  async function onSubmit(data: FormData) {
     try {
       const appt = await create.mutateAsync({
-        ...pendingSubmit,
-        date_time: fromTzDateTimeInput(pendingSubmit.date_time, tz),
-        pre_auth_mileage: Math.round(pendingSubmit.pre_auth_mileage),
+        ...data,
+        date_time: fromTzDateTimeInput(data.date_time, tz),
+        pre_auth_mileage: Math.round(data.pre_auth_mileage),
       }) as { id: string };
       toast({ title: t("appointments.created") });
       navigate(`/appointments/${appt.id}`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : t("common.error");
       toast({ title: msg, variant: "destructive" });
-    } finally {
-      setPendingSubmit(null);
     }
   }
 
@@ -165,6 +175,22 @@ export function NewAppointmentPage() {
                 </div>
               )} />
             </div>
+
+            <FormField label={t("appointments.appointment_type")}>
+              <Controller name="appointment_type" control={control} render={({ field }) => (
+                <select
+                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  value={field.value ?? ""}
+                  onChange={(e) => field.onChange(e.target.value || null)}
+                >
+                  <option value="">{t("common.select")}</option>
+                  <option value="in_person">{t("appointments.appointment_type_in_person")}</option>
+                  <option value="telemed">{t("appointments.appointment_type_telemed")}</option>
+                  <option value="qme">{t("appointments.appointment_type_qme")}</option>
+                  <option value="pt">{t("appointments.appointment_type_pt")}</option>
+                </select>
+              )} />
+            </FormField>
 
             {showLanguage && (
               <div className="col-span-full space-y-2">
@@ -220,6 +246,7 @@ export function NewAppointmentPage() {
                   options={patientOptions}
                   value={field.value ?? ""}
                   onChange={field.onChange}
+                  onSearchChange={handlePatientSearch}
                   placeholder={t("common.search")}
                 />
               )} />
@@ -270,18 +297,6 @@ export function NewAppointmentPage() {
         </CardContent>
       </Card>
 
-      <Dialog open={pendingSubmit !== null} onOpenChange={(open) => { if (!open) setPendingSubmit(null); }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Attention!</DialogTitle>
-            <DialogDescription>{t("appointments.agency_order_check")}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setPendingSubmit(null)}>{t("common.no")}</Button>
-            <Button onClick={confirmCreate} disabled={create.isPending}>{create.isPending ? t("common.saving") : t("common.yes")}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

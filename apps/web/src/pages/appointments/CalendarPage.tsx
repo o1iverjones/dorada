@@ -14,6 +14,34 @@ import { Button } from "../../components/ui/button.js";
 import { ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Plus, CalendarOff, CalendarDays } from "lucide-react";
 import { api } from "../../lib/api.js";
 
+function useStickyState(key: string, defaultValue: string): [string, (v: string) => void] {
+  const [value, setValue] = useState(() => {
+    try { return sessionStorage.getItem(key) ?? defaultValue; } catch { return defaultValue; }
+  });
+  const set = useCallback((v: string) => {
+    setValue(v);
+    try { sessionStorage.setItem(key, v); } catch { /* private browsing */ }
+  }, [key]);
+  return [value, set];
+}
+
+function useStickySetState(key: string): [Set<string>, (updater: Set<string> | ((prev: Set<string>) => Set<string>)) => void] {
+  const [value, setValue] = useState<Set<string>>(() => {
+    try {
+      const stored = sessionStorage.getItem(key);
+      return stored ? new Set(JSON.parse(stored) as string[]) : new Set();
+    } catch { return new Set(); }
+  });
+  const set = useCallback((updater: Set<string> | ((prev: Set<string>) => Set<string>)) => {
+    setValue((prev) => {
+      const next = typeof updater === "function" ? updater(prev) : updater;
+      try { sessionStorage.setItem(key, JSON.stringify([...next])); } catch { /* private browsing */ }
+      return next;
+    });
+  }, [key]);
+  return [value, set];
+}
+
 type View = "month" | "week" | "day";
 
 const STATUS_COLORS: Record<string, string> = {
@@ -83,13 +111,14 @@ export function CalendarPage() {
     return new Date();
   });
   function changeDate(d: Date) { localStorage.setItem("dorada_calendar_date", d.toISOString()); setCurrentDate(d); }
-  const [interpreterFilter, setInterpreterFilter] = useState("");
-  const [clinicFilter, setClinicFilter] = useState("all");
-  const [agencyFilter, setAgencyFilter] = useState("all");
-  const [activeFilters, setActiveFilters] = useState<Set<string>>(new Set());
+  const [interpreterFilter, setInterpreterFilter] = useStickyState("dorada_cal_interpreter", "");
+  const [clinicFilter, setClinicFilter] = useStickyState("dorada_cal_clinic", "all");
+  const [agencyFilter, setAgencyFilter] = useStickyState("dorada_cal_agency", "all");
+  const [activeFilters, setActiveFilters] = useStickySetState("dorada_cal_active_filters");
   const [showBlocks, setShowBlocks] = useState(false);
   const [filtersExpanded, setFiltersExpanded] = useState(true);
   const [tooltip, setTooltip] = useState<{ appt: Record<string, unknown>; x: number; y: number } | null>(null);
+  const [morePopover, setMorePopover] = useState<{ appts: Record<string, unknown>[]; x: number; y: number } | null>(null);
 
   // Date picker popover
   const [datePickerOpen, setDatePickerOpen] = useState(false);
@@ -144,8 +173,7 @@ export function CalendarPage() {
   // ── Data fetching ──────────────────────────────────────────────────────────
 
   const statusValues = [...activeFilters].filter((k) => k.startsWith("status:")).map((k) => k.slice(7));
-  const billingPaymentStatusOptions = ["paid", "not_paid"].filter((v) => activeFilters.has(`billing_payment_status:${v}`));
-  const billingApprovalStatusOptions = ["pending_approval", "approved"].filter((v) => activeFilters.has(`billing_approval_status:${v}`));
+  const billingStatusValues = [...activeFilters].filter((k) => k.startsWith("billing_status:")).map((k) => k.slice(15));
   const clinicConfirmedOptions = ["true", "false"].filter((v) => activeFilters.has(`clinic_confirmed:${v}`));
 
   const apptParams: Record<string, string> = { date_from: dateFrom, date_to: dateTo, limit: "500" };
@@ -153,12 +181,7 @@ export function CalendarPage() {
   if (clinicFilter !== "all") apptParams.clinic_id = clinicFilter;
   if (agencyFilter !== "all") apptParams.agency_id = agencyFilter;
   if (statusValues.length > 0) apptParams.status = statusValues.join(",");
-  if (activeFilters.has("billing_billed")) apptParams.billing_billed = "true";
-  if (activeFilters.has("billing_invoiced")) apptParams.billing_invoiced = "true";
-  if (activeFilters.has("billing_retro")) apptParams.billing_retro = "true";
-  if (activeFilters.has("billing_payment_under_claim")) apptParams.billing_payment_under_claim = "true";
-  if (billingPaymentStatusOptions.length === 1) apptParams.billing_payment_status = billingPaymentStatusOptions[0];
-  if (billingApprovalStatusOptions.length === 1) apptParams.billing_approval_status = billingApprovalStatusOptions[0];
+  if (billingStatusValues.length > 0) apptParams.billing_status = billingStatusValues.join(",");
   if (clinicConfirmedOptions.length === 1) apptParams.clinic_confirmed = clinicConfirmedOptions[0];
 
   const { data } = useAppointments(apptParams);
@@ -255,12 +278,17 @@ export function CalendarPage() {
 
   function apptColorClass(a: Record<string, unknown>) {
     const status = a.status as string;
-    // Billing approved always renders green regardless of appointment status
-    if ((a.billing_approval_status as string) === "approved") {
+    const billingStatus = (a.billing_status as string) ?? "";
+    // Unassigned/declined always use their status colour — billing status doesn't override
+    if (status === "unassigned" || status === "declined") {
+      return STATUS_COLORS[status] ?? "bg-muted border-gray-300";
+    }
+    // Billing approved/paid renders green for active statuses
+    if (billingStatus === "Approved" || billingStatus === "Paid") {
       return "bg-green-100 border-green-300 text-green-800";
     }
-    // Certain terminal/non-active statuses always use their status colour regardless of interpreter
-    if (status === "cancelled" || status === "completed" || status === "declined" || status === "unassigned") {
+    // Other terminal statuses use their status colour
+    if (status === "cancelled" || status === "completed") {
       return STATUS_COLORS[status] ?? "bg-muted border-gray-300";
     }
     const hasInterpreter = !!(a.interpreter as Record<string, unknown> | null)?.id;
@@ -270,10 +298,21 @@ export function CalendarPage() {
       return "bg-gray-100 border-gray-300 text-gray-500";
     }
     // Accepted + billing pending approval → blue
-    if (status === "accepted" && (a.billing_approval_status as string) === "pending_approval") {
+    if (status === "accepted" && (!billingStatus || billingStatus === "Pending Approval")) {
       return "bg-blue-100 border-blue-400 text-blue-900";
     }
     return STATUS_COLORS[status] ?? "bg-muted border-gray-300";
+  }
+
+  function interpreterLabel(a: Record<string, unknown>): string {
+    const name = (a.interpreter as Record<string, unknown>)?.name as string | null ?? null;
+    if (name) return name;
+    const offers = (a.offers as Array<{ interpreter: { name: string } }>) ?? [];
+    if (offers.length > 0) {
+      const names = offers.map((o) => o.interpreter.name).join(", ");
+      return `${t("appointments.offered")} - ${names}`;
+    }
+    return t("appointments.unassigned");
   }
 
   function ApptPill({ a }: { a: Record<string, unknown> }) {
@@ -283,10 +322,13 @@ export function CalendarPage() {
         onMouseEnter={() => startTooltip(a)}
         onMouseLeave={clearTooltip}
         onMouseMove={trackMouse}
-        className={`w-full truncate rounded border px-1 py-0.5 text-left text-xs ${apptColorClass(a)}`}
+        className={`w-full truncate rounded border px-1 py-0.5 text-left text-xs flex items-center gap-0.5 ${apptColorClass(a)}`}
       >
-        {formatInTz(a.date_time as string, { hour: "2-digit", minute: "2-digit" }, tz)}{" "}
-        {(a.patient as Record<string, unknown>)?.name as string ?? "—"}
+        <span className="truncate">
+          {formatInTz(a.date_time as string, { hour: "2-digit", minute: "2-digit" }, tz)}{" "}
+          {(a.patient as Record<string, unknown>)?.name as string ?? "—"}
+        </span>
+        {a.needs_update && <span className="ml-auto shrink-0" title="Needs update">🔴</span>}
       </button>
     );
   }
@@ -317,9 +359,12 @@ export function CalendarPage() {
         {clinicName && <p className="text-xs leading-tight truncate opacity-75">{clinicName}</p>}
         {agencyName && <p className="text-xs leading-tight truncate opacity-75">{agencyName}</p>}
         {physician && <p className="text-xs leading-tight truncate opacity-75">{physician}</p>}
-        <p className="text-xs leading-tight truncate opacity-75 italic">
-          {interpreterName ?? t("appointments.unassigned")}
-        </p>
+        <div className="flex items-center justify-between">
+          <p className="text-xs leading-tight truncate opacity-75 italic">
+            {interpreterLabel(a)}
+          </p>
+          {a.needs_update && <span className="shrink-0 text-xs" title="Needs update">🔴</span>}
+        </div>
       </button>
     );
   }
@@ -361,11 +406,14 @@ export function CalendarPage() {
         <div className="mt-2 grid grid-cols-2 gap-x-6 gap-y-0.5 text-sm">
           {showLanguage && language && <DayRow label={t("appointments.language")} value={language} />}
           {interpType && <DayRow label={t("appointments.interpreter_type")} value={interpType} />}
-          <DayRow label={t("appointments.interpreter")} value={interpreterName ?? t("appointments.unassigned")} italic={!interpreterName} bold />
+          <DayRow label={t("appointments.interpreter")} value={interpreterLabel(a)} italic={!interpreterName} bold />
           {clinicName && <DayRow label={t("appointments.clinic")} value={clinicName} />}
           {agencyName && <DayRow label={t("appointments.agency")} value={agencyName} bold />}
           {physician && <DayRow label={t("appointments.provider")} value={physician} />}
         </div>
+        {a.needs_update && (
+          <div className="mt-1 text-right" title="Needs update">🔴</div>
+        )}
       </button>
     );
   }
@@ -536,14 +584,15 @@ export function CalendarPage() {
             <FilterChipGroup
               label="Billing"
               options={[
-                { key: "billing_billed", label: "Billed" },
-                { key: "billing_invoiced", label: "Invoiced" },
-                { key: "billing_retro", label: "Retro" },
-                { key: "billing_payment_under_claim", label: "Payment Under Claim" },
-                { key: "billing_payment_status:paid", label: "Paid" },
-                { key: "billing_payment_status:not_paid", label: "Not Paid" },
-                { key: "billing_approval_status:pending_approval", label: "Pending Approval" },
-                { key: "billing_approval_status:approved", label: "Approved" },
+                { key: "billing_status:Pending Approval", label: "Pending Approval" },
+                { key: "billing_status:Approved", label: "Approved" },
+                { key: "billing_status:Invoiced", label: "Invoiced" },
+                { key: "billing_status:Billed", label: "Billed" },
+                { key: "billing_status:Payment Under Claim", label: "Payment Under Claim" },
+                { key: "billing_status:Lost", label: "Lost" },
+                { key: "billing_status:Not Paid", label: "Not Paid" },
+                { key: "billing_status:Retro", label: "Retro" },
+                { key: "billing_status:Paid", label: "Paid" },
               ]}
               activeFilters={activeFilters}
               onToggle={(key) => setActiveFilters((prev) => { const n = new Set(prev); n.has(key) ? n.delete(key) : n.add(key); return n; })}
@@ -619,7 +668,15 @@ export function CalendarPage() {
                       <div className="space-y-0.5">
                         {dayAppts.slice(0, 3).map((a) => <ApptPill key={a.id as string} a={a} />)}
                         {dayAppts.length > 3 && (
-                          <p className="px-1 text-xs text-muted-foreground">+{dayAppts.length - 3} more</p>
+                          <p
+                            className="px-1 text-xs text-blue-600 hover:text-blue-800 cursor-pointer hover:underline"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setMorePopover({ appts: dayAppts, x: e.clientX, y: e.clientY });
+                            }}
+                          >
+                            +{dayAppts.length - 3} more
+                          </p>
                         )}
                         {dayBlocks.map((b) => <BlockPill key={b.id as string} b={b} />)}
                       </div>
@@ -681,6 +738,7 @@ export function CalendarPage() {
       )}
 
       {tooltip && <ApptTooltip appt={tooltip.appt} x={tooltip.x} y={tooltip.y} />}
+      {morePopover && <MorePopover appts={morePopover.appts} x={morePopover.x} y={morePopover.y} onClose={() => setMorePopover(null)} />}
     </div>
   );
 }
@@ -873,6 +931,60 @@ function JumpToDatePicker({
         </>
       )}
     </div>
+  );
+}
+
+function MorePopover({ appts, x, y, onClose }: { appts: Record<string, unknown>[]; x: number; y: number; onClose: () => void }) {
+  const { t } = useTranslation();
+  const tz = useOrgTimezone();
+  const navigate = useNavigate();
+
+  const flipLeft = x + 300 > window.innerWidth;
+  const flipUp = y + 400 > window.innerHeight;
+
+  return (
+    <>
+      <div className="fixed inset-0 z-40" onClick={onClose} />
+      <div
+        className="fixed z-50 w-72 max-h-80 overflow-y-auto rounded-lg border bg-popover shadow-lg text-sm"
+        style={{
+          left: flipLeft ? Math.max(8, x - 280) : x + 4,
+          top: flipUp ? Math.max(8, y - 360) : y + 4,
+        }}
+      >
+        <div className="border-b px-3 py-2 font-semibold text-xs text-muted-foreground">
+          {appts.length} {t("appointments.title").toLowerCase()}
+        </div>
+        <div className="divide-y">
+          {appts.map((a) => {
+            const dt = new Date(a.date_time as string);
+            const patientName = (a.patient as Record<string, unknown>)?.name as string ?? "—";
+            const clinicName = (a.clinic as Record<string, unknown>)?.name as string ?? "";
+            const interpreterName = (a.interpreter as Record<string, unknown>)?.name as string | null;
+            const status = String(a.status);
+            const isUnassigned = status === "unassigned" || status === "declined";
+            return (
+              <button
+                key={a.id as string}
+                className="w-full px-3 py-2 text-left hover:bg-accent/50 transition-colors"
+                onClick={() => { onClose(); navigate(`/appointments/${a.id}`); }}
+              >
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-medium">{formatInTz(dt, { hour: "2-digit", minute: "2-digit" }, tz)}</span>
+                  <span className="text-xs font-semibold truncate">{patientName}</span>
+                </div>
+                <div className="flex items-center gap-1.5 mt-0.5">
+                  {clinicName && <span className="text-[11px] text-muted-foreground truncate">{clinicName}</span>}
+                  <span className={`text-[11px] ml-auto shrink-0 ${isUnassigned ? "text-muted-foreground italic" : "text-foreground/70"}`}>
+                    {interpreterName ?? t("appointments.unassigned")}
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </>
   );
 }
 

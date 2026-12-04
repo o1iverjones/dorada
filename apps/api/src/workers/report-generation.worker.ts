@@ -7,6 +7,7 @@ import path from "node:path";
 import os from "node:os";
 import { config, redisConnection } from "../config.js";
 import { uploadBuffer, reportPath, getSignedUrl } from "../integrations/r2.js";
+import { fetchReportData } from "../routes/reports/reports.service.js";
 
 function isR2Available(): boolean {
   return !!(config.R2_ACCOUNT_ID && config.R2_ACCESS_KEY_ID && config.R2_SECRET_ACCESS_KEY);
@@ -93,121 +94,17 @@ export function createReportGenerationWorker(prisma: PrismaClient) {
   );
 }
 
-// ─── Data fetching ────────────────────────────────────────────────────────────
-
-async function fetchReportData(
-  type: string,
-  organizationId: string,
-  filters: Record<string, unknown>,
-  prisma: PrismaClient,
-): Promise<Record<string, unknown>[]> {
-  const dateFrom = filters["date_from"] ? new Date(filters["date_from"] as string) : undefined;
-  const dateTo = filters["date_to"] ? new Date(`${filters["date_to"] as string}T23:59:59Z`) : undefined;
-  const dateFilter = dateFrom || dateTo
-    ? { date_time: { ...(dateFrom ? { gte: dateFrom } : {}), ...(dateTo ? { lte: dateTo } : {}) } }
-    : {};
-
-  if (type === "interpreter_compensation") {
-    const interpreterIds = filters["interpreter_ids"] as string[] | undefined;
-    const appointments = await prisma.appointment.findMany({
-      where: {
-        organization_id: organizationId,
-        status: "completed",
-        ...dateFilter,
-        ...(interpreterIds?.length ? { interpreter_id: { in: interpreterIds } } : {}),
-      },
-      include: { interpreter: true, clinic: true, type: true },
-      orderBy: [{ interpreter: { name: "asc" } }, { date_time: "asc" }],
-    });
-    return appointments.map((a) => ({
-      date: a.date_time.toISOString().slice(0, 10),
-      interpreter: a.interpreter?.name ?? "—",
-      clinic: a.clinic.name,
-      appointment_type: a.type.name,
-      clocked_minutes: a.actual_duration_minutes ?? 0,
-      billable_minutes: a.billable_duration_minutes ?? 0,
-      rate_per_hour: Number(a.pay_rate ?? 0),
-      amount: Number((((a.billable_duration_minutes ?? 0) / 60) * Number(a.pay_rate ?? 0)).toFixed(2)),
-    }));
-  }
-
-  if (type === "agency_billing") {
-    const agencyIds = filters["agency_ids"] as string[] | undefined;
-    const appointments = await prisma.appointment.findMany({
-      where: {
-        organization_id: organizationId,
-        status: "completed",
-        ...dateFilter,
-        ...(agencyIds?.length ? { agency_id: { in: agencyIds } } : {}),
-      },
-      include: { patient: true, clinic: true, interpreter: true, agency: true },
-      orderBy: [{ agency: { name: "asc" } }, { date_time: "asc" }],
-    });
-    return appointments.map((a) => ({
-      date: a.date_time.toISOString().slice(0, 10),
-      agency: a.agency?.name ?? "—",
-      patient: a.patient.name,
-      clinic: a.clinic.name,
-      interpreter: a.interpreter?.name ?? "—",
-      pre_auth_amount: a.pre_auth_amount ?? 0,
-      pre_auth_mileage: a.pre_auth_mileage ?? 0,
-      actual_amount: Number((((a.billable_duration_minutes ?? 0) / 60) * Number(a.pay_rate ?? 0)).toFixed(2)),
-    }));
-  }
-
-  if (type === "appointment_history") {
-    const statuses = filters["statuses"] as string[] | undefined;
-    const appointments = await prisma.appointment.findMany({
-      where: {
-        organization_id: organizationId,
-        ...dateFilter,
-        ...(statuses?.length ? { status: { in: statuses } } : {}),
-      },
-      include: { patient: true, clinic: true, interpreter: true, type: true },
-      orderBy: { date_time: "asc" },
-    });
-    return appointments.map((a) => ({
-      date: a.date_time.toISOString().slice(0, 10),
-      patient: a.patient.name,
-      clinic: a.clinic.name,
-      interpreter: a.interpreter?.name ?? "—",
-      language: a.language,
-      appointment_type: a.type.name,
-      status: a.status,
-      duration_minutes: a.actual_duration_minutes ?? a.duration_minutes,
-    }));
-  }
-
-  if (type === "interpreter_performance") {
-    const interpreterIds = filters["interpreter_ids"] as string[] | undefined;
-    const appointments = await prisma.appointment.findMany({
-      where: {
-        organization_id: organizationId,
-        ...dateFilter,
-        ...(interpreterIds?.length ? { interpreter_id: { in: interpreterIds } } : {}),
-      },
-      include: { interpreter: true },
-      orderBy: [{ interpreter: { name: "asc" } }, { date_time: "asc" }],
-    });
-    return appointments.map((a) => ({
-      interpreter: a.interpreter?.name ?? "—",
-      date: a.date_time.toISOString().slice(0, 10),
-      status: a.status,
-      scheduled_time: a.date_time.toISOString().slice(11, 16),
-      clock_in_time: a.clock_in_time ? a.clock_in_time.toISOString().slice(11, 16) : "—",
-      hours_worked: ((a.actual_duration_minutes ?? 0) / 60).toFixed(2),
-    }));
-  }
-
-  return [];
-}
-
 // ─── CSV generation ───────────────────────────────────────────────────────────
 
 function generateCsv(rows: Record<string, unknown>[]): Buffer {
   if (rows.length === 0) return Buffer.from("No data\n");
   const headers = Object.keys(rows[0]!);
-  const output = stringify(rows, { header: true, columns: headers });
+  const formatted = rows.map((row) => {
+    const r = { ...row };
+    if (typeof r["date"] === "string") r["date"] = fmtDateUS(r["date"] as string);
+    return r;
+  });
+  const output = stringify(formatted, { header: true, columns: headers });
   return Buffer.from(output, "utf-8");
 }
 
@@ -295,13 +192,14 @@ async function generatePdf(
     doc.fillColor(COLOR_HEADER_FG).fontSize(16).font("Helvetica-Bold")
       .text(REPORT_TITLES[type] ?? `${type} Report`, marginL, 16, { width: contentW * 0.65 });
 
-    const dateRange = [filters["date_from"], filters["date_to"]].filter(Boolean).join(" → ");
+    const dateRange = [filters["date_from"], filters["date_to"]].filter(Boolean).map((d) => fmtDateUS(String(d))).join(" → ");
     if (dateRange) {
       doc.fontSize(9).font("Helvetica")
         .text(dateRange, marginL + contentW * 0.65, 22, { width: contentW * 0.35, align: "right" });
     }
 
-    const generatedAt = new Date().toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
+    const now = new Date();
+    const generatedAt = `${String(now.getMonth() + 1).padStart(2, "0")}/${String(now.getDate()).padStart(2, "0")}/${now.getFullYear()} ${now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
     doc.fontSize(8).text(`Generated ${generatedAt}`, marginL, 38, { width: contentW, align: "right" });
 
     doc.fillColor(COLOR_ROW_FG);
@@ -428,11 +326,17 @@ function printSubtotalRow(
   return y + rowH + 2;
 }
 
+function fmtDateUS(d: string): string {
+  const m = d.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[2]}/${m[3]}/${m[1]}` : d;
+}
+
 function formatCell(key: string, val: unknown): string {
   if (val == null) return "—";
   if (key === "amount" || key === "actual_amount" || key === "pre_auth_amount" || key === "rate_per_hour") {
     return `$${Number(val).toFixed(2)}`;
   }
+  if (key === "date") return fmtDateUS(String(val));
   return String(val);
 }
 

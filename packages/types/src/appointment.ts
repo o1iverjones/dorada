@@ -24,7 +24,7 @@ export const AppointmentSchema = z.object({
   type: z.object({ id: UuidSchema, name: z.string() }),
   language: z.string(),
   interpreter_type_required: InterpreterTypeSchema,
-  interpreter: z.object({ id: UuidSchema, name: z.string() }).nullable(),
+  interpreter: z.object({ id: UuidSchema, name: z.string(), certificate_number: z.string().nullable().optional() }).nullable(),
   clinic: z.object({ id: UuidSchema, name: z.string(), address: z.string().nullable().optional(), parking: z.string().nullable().optional() }),
   agency: z.object({ id: UuidSchema, name: z.string() }),
   patient: z.object({ id: UuidSchema, name: z.string(), mrn: z.string(), date_of_birth: z.string().nullable().optional() }),
@@ -34,6 +34,8 @@ export const AppointmentSchema = z.object({
   pre_auth_mileage: z.number().int().nonnegative(),
   po_number: z.string().nullable(),
   billing_interpreter: z.string().nullable(),
+  interpreter_b_id: z.string().uuid().nullable().optional(),
+  interpreter_b: z.object({ id: UuidSchema, name: z.string(), certificate_number: z.string().nullable().optional() }).nullable().optional(),
   source: z.enum(["manual", "email_intake", "follow_up"]),
   clock_in: z.string().datetime().nullable(),
   clock_out: z.string().datetime().nullable(),
@@ -49,6 +51,7 @@ export const CreateAppointmentBodySchema = z.object({
   type_id: UuidSchema,
   language: z.string().min(1).max(50),
   interpreter_type_required: InterpreterTypeSchema,
+  appointment_type: z.enum(["in_person", "telemed", "qme", "pt"]).nullish(),
   clinic_id: UuidSchema,
   agency_id: UuidSchema,
   patient_id: UuidSchema,
@@ -58,6 +61,7 @@ export const CreateAppointmentBodySchema = z.object({
   pre_auth_mileage: z.coerce.number().int().nonnegative(),
   po_number: z.string().max(100).optional(),
   billing_interpreter: z.string().max(255).nullish(),
+  interpreter_b_id: z.string().uuid().nullish(),
 });
 
 export const UpdateAppointmentBodySchema = CreateAppointmentBodySchema.partial().extend({
@@ -92,12 +96,7 @@ export const AppointmentListQuerySchema = z.object({
   date_to: z.string().date().optional(),
   cursor: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(500).default(25),
-  billing_billed: z.coerce.boolean().optional(),
-  billing_invoiced: z.coerce.boolean().optional(),
-  billing_retro: z.coerce.boolean().optional(),
-  billing_payment_under_claim: z.coerce.boolean().optional(),
-  billing_payment_status: z.enum(["not_paid", "paid"]).optional(),
-  billing_approval_status: z.enum(["pending_approval", "approved"]).optional(),
+  billing_status: z.string().optional(),
   clinic_confirmed: z.coerce.boolean().optional(),
 });
 

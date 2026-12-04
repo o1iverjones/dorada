@@ -45,6 +45,26 @@ export default async function interpreterRoutes(fastify: FastifyInstance) {
     return reply.send(await updateSelf(payload.sub, body, fastify.prisma));
   });
 
+  fastify.post("/me/push-subscription", { preHandler: authenticateInterpreter }, async (req, reply) => {
+    const { subscription } = req.body as { subscription: unknown };
+    if (!subscription) return reply.status(400).send({ error: { message: "subscription required" } });
+    const payload = req.user as JwtPayload;
+    await fastify.prisma.interpreter.update({
+      where: { id: payload.sub },
+      data: { web_push_subscription: JSON.stringify(subscription) },
+    });
+    return reply.status(204).send();
+  });
+
+  fastify.delete("/me/push-subscription", { preHandler: authenticateInterpreter }, async (req, reply) => {
+    const payload = req.user as JwtPayload;
+    await fastify.prisma.interpreter.update({
+      where: { id: payload.sub },
+      data: { web_push_subscription: null },
+    });
+    return reply.status(204).send();
+  });
+
   fastify.get("/me/availability", { preHandler: authenticateInterpreter }, async (req, reply) => {
     const payload = req.user as JwtPayload;
     return reply.send(await listAvailabilityBlocks(payload.sub, fastify.prisma));
@@ -61,6 +81,37 @@ export default async function interpreterRoutes(fastify: FastifyInstance) {
     const payload = req.user as JwtPayload;
     await deleteAvailabilityBlock(payload.sub, block_id, fastify.prisma);
     return reply.status(204).send();
+  });
+
+  fastify.get("/me/clinics", { preHandler: authenticateInterpreter }, async (req, reply) => {
+    const { q } = req.query as { q?: string };
+    const payload = req.user as JwtPayload;
+    const clinics = await fastify.prisma.clinic.findMany({
+      where: {
+        organization_id: payload.organization_id,
+        is_active: true,
+        ...(q ? { name: { contains: q, mode: "insensitive" as const } } : {}),
+      },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+      take: 20,
+    });
+    return reply.send({ data: clinics });
+  });
+
+  fastify.get("/me/clinics/:clinicId/doctors", { preHandler: authenticateInterpreter }, async (req, reply) => {
+    const { clinicId } = req.params as { clinicId: string };
+    const payload = req.user as JwtPayload;
+    const clinic = await fastify.prisma.clinic.findUnique({ where: { id: clinicId } });
+    if (!clinic || clinic.organization_id !== payload.organization_id) {
+      return reply.status(404).send({ error: { code: "NOT_FOUND", message: "Clinic not found" } });
+    }
+    const doctors = await fastify.prisma.clinicDoctor.findMany({
+      where: { clinic_id: clinicId },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    });
+    return reply.send({ data: doctors });
   });
 
   // Also expose interpreter's own appointments here for mobile

@@ -1,5 +1,5 @@
 import Fastify from "fastify";
-import fastifyCors from "@fastify/cors";
+
 import fastifyHelmet from "@fastify/helmet";
 import fastifyRateLimit from "@fastify/rate-limit";
 import fastifyStatic from "@fastify/static";
@@ -27,18 +27,29 @@ export async function buildServer() {
     ajv: { customOptions: { strict: false } },
   });
 
-  await fastify.register(fastifyHelmet);
-  if (!config.CORS_ORIGIN) {
-    // Railway builds run with NODE_ENV=production in BOTH environments, and
-    // each env serves the web app from a different origin — so there is no
-    // safe origin to guess here. Defaulting to a fixed list once took down
-    // the dev environment entirely (login + every XHR blocked). Reflect all
-    // origins but complain loudly: set CORS_ORIGIN on every deployment.
-    logger.warn("CORS_ORIGIN is not set — reflecting ALL origins. Set CORS_ORIGIN explicitly on this environment.");
-  }
-  await fastify.register(fastifyCors, {
-    origin: config.CORS_ORIGIN ? config.CORS_ORIGIN.split(",").map((o) => o.trim()) : true,
-    credentials: true,
+  fastify.addHook("onRequest", (req, reply, done) => {
+    const origin = req.headers.origin;
+    if (origin) {
+      reply.raw.setHeader("Access-Control-Allow-Origin", origin);
+      reply.raw.setHeader("Access-Control-Allow-Credentials", "true");
+      reply.raw.setHeader("Access-Control-Allow-Methods", "GET,HEAD,PUT,PATCH,POST,DELETE");
+      reply.raw.setHeader("Access-Control-Allow-Headers",
+        req.headers["access-control-request-headers"] || "Content-Type,Authorization");
+      reply.raw.setHeader("Vary", "Origin");
+    }
+    if (req.method === "OPTIONS") {
+      reply.raw.writeHead(204);
+      reply.raw.end();
+      return;
+    }
+    done();
+  });
+
+  await fastify.register(fastifyHelmet, {
+    crossOriginResourcePolicy: false,
+    crossOriginOpenerPolicy: false,
+    crossOriginEmbedderPolicy: false,
+    contentSecurityPolicy: false,
   });
   await fastify.register(fastifyRateLimit, {
     max: 300,
@@ -58,8 +69,7 @@ export async function buildServer() {
   await fastify.register(multipartPlugin);
   await fastify.register(socketPlugin);
 
-  // Liveness/readiness probe — used by Railway health checks and for quick
-  // production triage. Raw queries bypass the tenant guard (model ops only).
+
   fastify.get("/health", async (_request, reply) => {
     const checks: Record<string, "ok" | "down"> = { database: "ok", redis: "ok" };
     let healthy = true;

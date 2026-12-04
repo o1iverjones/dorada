@@ -28,6 +28,7 @@ import {
   createAppointment,
   updateAppointment,
   cancelAppointment,
+  reactivateAppointment,
   offerAppointment,
   confirmOffer,
   declineOffer,
@@ -51,6 +52,8 @@ import {
   manualConfirmInterpreter,
   unassignInterpreter,
   patchBilling,
+  patchPayRate,
+  toggleNeedsUpdate,
   deleteOffer,
 } from "./appointments.service.js";
 
@@ -96,7 +99,11 @@ export default async function appointmentRoutes(fastify: FastifyInstance) {
     const body = UpdateAppointmentBodySchema.parse(req.body);
     const payload = req.user as JwtPayload;
     const actor = await resolveActor(payload, fastify);
-    return reply.send(await updateAppointment(id, body, payload.organization_id, actor, fastify.prisma));
+    const updated = await updateAppointment(id, body, payload.organization_id, actor, fastify.prisma);
+    const event = updated._reoffered_interpreter_id ? "re_offered" : "updated";
+    fastify.io.to(`notify:${payload.organization_id}`).emit("appointment:updated", { appointmentId: id, event });
+    const { _reoffered_interpreter_id, ...response } = updated;
+    return reply.send(response);
   });
 
   // PATCH /appointments/:id/clock-times
@@ -184,6 +191,7 @@ export default async function appointmentRoutes(fastify: FastifyInstance) {
       }
     }
 
+    fastify.io.to(`notify:${payload.organization_id}`).emit("appointment:updated", { appointmentId: id, event: "clock_times_patched" });
     return reply.send(result);
   });
 
@@ -193,28 +201,37 @@ export default async function appointmentRoutes(fastify: FastifyInstance) {
     const payload = req.user as JwtPayload;
     const actor = await resolveActor(payload, fastify);
     const body = z.object({
-      billing_billed: z.boolean().optional(),
-      billing_invoiced: z.boolean().optional(),
-      billing_lost: z.boolean().optional(),
-      billing_payment_under_claim: z.boolean().optional(),
-      billing_pending_auth: z.boolean().optional(),
-      billing_retro: z.boolean().optional(),
-      billing_payment_status: z.enum(["not_paid", "paid"]).optional(),
-      billing_approval_status: z.enum(["pending_approval", "approved"]).optional(),
+      billing_amount: z.number().min(0).nullish(),
+      billing_status: z.string().optional(),
       clinic_confirmed: z.boolean().optional(),
     }).parse(req.body);
     const updated = await patchBilling(id, body, payload.organization_id, actor, fastify.prisma);
     return reply.send({ ok: true, billing: {
-      billing_billed: updated.billing_billed,
-      billing_invoiced: updated.billing_invoiced,
-      billing_lost: updated.billing_lost,
-      billing_payment_under_claim: updated.billing_payment_under_claim,
-      billing_pending_auth: updated.billing_pending_auth,
-      billing_retro: updated.billing_retro,
-      billing_payment_status: updated.billing_payment_status,
-      billing_approval_status: updated.billing_approval_status,
+      billing_amount: updated.billing_amount != null ? Number(updated.billing_amount) : null,
+      billing_status: updated.billing_status,
       clinic_confirmed: updated.clinic_confirmed,
     }});
+  });
+
+  // PATCH /appointments/:id/pay-rate
+  fastify.patch("/:id/pay-rate", { preHandler: [authenticateAdmin, requirePermission("manage_appointments")] }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const payload = req.user as JwtPayload;
+    const actor = await resolveActor(payload, fastify);
+    const body = z.object({ pay_rate: z.number().min(0).nullable() }).parse(req.body);
+    const result = await patchPayRate(id, body.pay_rate, payload.organization_id, actor, fastify.prisma);
+    fastify.io.to(`notify:${payload.organization_id}`).emit("appointment:updated", { appointmentId: id, event: "pay_rate_updated" });
+    return reply.send(result);
+  });
+
+  // PATCH /appointments/:id/needs-update
+  fastify.patch("/:id/needs-update", { preHandler: [authenticateAdmin, requirePermission("manage_appointments")] }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const payload = req.user as JwtPayload;
+    const actor = await resolveActor(payload, fastify);
+    const result = await toggleNeedsUpdate(id, payload.organization_id, actor, fastify.prisma);
+    fastify.io.to(`notify:${payload.organization_id}`).emit("appointment:updated", { appointmentId: id, event: "needs_update_toggled" });
+    return reply.send(result);
   });
 
   // DELETE /appointments/:id
@@ -225,6 +242,16 @@ export default async function appointmentRoutes(fastify: FastifyInstance) {
     await cancelAppointment(id, payload.organization_id, actor, fastify.prisma);
     const { getQueues } = await import("../../workers/queues.js");
     cancelRemindersForAppointment(id, fastify.prisma, getQueues().appointmentRemindersQueue).catch(console.error);
+    return reply.status(204).send();
+  });
+
+  // POST /appointments/:id/reactivate
+  fastify.post("/:id/reactivate", { preHandler: [authenticateAdmin, requirePermission("manage_appointments")] }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const payload = req.user as JwtPayload;
+    const actor = await resolveActor(payload, fastify);
+    await reactivateAppointment(id, payload.organization_id, actor, fastify.prisma);
+    fastify.io.to(`notify:${payload.organization_id}`).emit("appointment:updated", { appointmentId: id, event: "reactivated" });
     return reply.status(204).send();
   });
 
@@ -416,6 +443,7 @@ const payload = req.user as JwtPayload;
     }
 
     const result = await manualConfirmInterpreter(id, interpreter_id, payload.organization_id, fastify.prisma);
+    fastify.io.to(`notify:${payload.organization_id}`).emit("appointment:updated", { appointmentId: id, event: "manual_confirm" });
     // Schedule reminders (fire-and-forget)
     const { getQueues } = await import("../../workers/queues.js");
     const appt = await fastify.prisma.appointment.findUnique({ where: { id }, select: { date_time: true } });
@@ -431,6 +459,7 @@ const payload = req.user as JwtPayload;
     const payload = req.user as JwtPayload;
     const actor = await resolveActor(payload, fastify);
     await unassignInterpreter(id, payload.organization_id, actor, fastify.prisma);
+    fastify.io.to(`notify:${payload.organization_id}`).emit("appointment:updated", { appointmentId: id, event: "unassign" });
     const { getQueues } = await import("../../workers/queues.js");
     cancelRemindersForAppointment(id, fastify.prisma, getQueues().appointmentRemindersQueue).catch(console.error);
     return reply.status(200).send({ success: true });
@@ -444,21 +473,27 @@ const payload = req.user as JwtPayload;
       lat: z.number().optional(),
       lng: z.number().optional(),
     }).parse(req.body ?? {});
-    return reply.send(await clockIn(id, payload.sub, fastify.prisma, lat, lng));
+    const clockInResult = await clockIn(id, payload.sub, fastify.prisma, lat, lng);
+    fastify.io.to(`notify:${payload.organization_id}`).emit("appointment:updated", { appointmentId: id, event: "clock_in" });
+    return reply.send(clockInResult);
   });
 
   // POST /appointments/:id/clock-out
   fastify.post("/:id/clock-out", { preHandler: authenticateInterpreter }, async (req, reply) => {
     const { id } = req.params as { id: string };
     const payload = req.user as JwtPayload;
-    return reply.send(await clockOut(id, payload.sub, fastify.prisma));
+    const clockOutResult = await clockOut(id, payload.sub, fastify.prisma);
+    fastify.io.to(`notify:${payload.organization_id}`).emit("appointment:updated", { appointmentId: id, event: "clock_out" });
+    return reply.send(clockOutResult);
   });
 
   // POST /appointments/:id/patient-arrived
   fastify.post("/:id/patient-arrived", { preHandler: authenticateInterpreter }, async (req, reply) => {
     const { id } = req.params as { id: string };
     const payload = req.user as JwtPayload;
-    return reply.send(await markPatientArrived(id, payload.sub, fastify.prisma));
+    const arrivedResult = await markPatientArrived(id, payload.sub, fastify.prisma);
+    fastify.io.to(`notify:${payload.organization_id}`).emit("appointment:updated", { appointmentId: id, event: "patient_arrived" });
+    return reply.send(arrivedResult);
   });
 
   // POST /appointments/:id/notes
@@ -490,6 +525,7 @@ const payload = req.user as JwtPayload;
       date_to: z.string().optional(),
       cursor: z.string().optional(),
       limit: z.coerce.number().default(25),
+      sort: z.enum(["asc", "desc"]).default("asc"),
     }).parse(req.query);
     const payload = req.user as JwtPayload;
     return reply.send(await getInterpreterAppointments(payload.sub, query, fastify.prisma));

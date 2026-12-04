@@ -58,6 +58,7 @@ export const UpdateClinicBodySchema = CreateClinicBodySchema.partial().extend({
 
 export const ClinicListQuerySchema = z.object({
   search: z.string().optional(),
+  include_inactive: z.coerce.boolean().optional(),
   cursor: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(500).default(25),
 });

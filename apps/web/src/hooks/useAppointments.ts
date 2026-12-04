@@ -55,6 +55,19 @@ export function useCancelAppointment(id: string) {
   });
 }
 
+export function useReactivateAppointment(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post(`/appointments/${id}/reactivate`, {}),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["appointments", id] });
+      qc.invalidateQueries({ queryKey: ["appointments"] });
+      qc.invalidateQueries({ queryKey: ["appointments", id, "activity"] });
+      qc.invalidateQueries({ queryKey: ["activity-log"] });
+    },
+  });
+}
+
 export function useOfferAppointment(id: string) {
   const qc = useQueryClient();
   return useMutation({
@@ -183,14 +196,8 @@ export function useAppointmentMedia(id: string) {
 }
 
 export interface BillingFields {
-  billing_billed: boolean;
-  billing_invoiced: boolean;
-  billing_lost: boolean;
-  billing_payment_under_claim: boolean;
-  billing_pending_auth: boolean;
-  billing_retro: boolean;
-  billing_payment_status: "not_paid" | "paid";
-  billing_approval_status: "pending_approval" | "approved";
+  billing_amount: number | null;
+  billing_status: string;
   clinic_confirmed: boolean;
 }
 
@@ -201,6 +208,30 @@ export function usePatchBilling(id: string) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["appointments", id] });
       qc.invalidateQueries({ queryKey: ["appointments"] });
+    },
+  });
+}
+
+export function usePatchPayRate(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payRate: number | null) => api.patch(`/appointments/${id}/pay-rate`, { pay_rate: payRate }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["appointments", id] });
+      qc.invalidateQueries({ queryKey: ["activity-log"] });
+    },
+  });
+}
+
+export function useToggleNeedsUpdate(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.patch(`/appointments/${id}/needs-update`, {}),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["appointments", id] });
+      qc.invalidateQueries({ queryKey: ["appointments"] });
+      qc.invalidateQueries({ queryKey: ["appointments", id, "activity"] });
+      qc.invalidateQueries({ queryKey: ["activity-log"] });
     },
   });
 }

@@ -179,6 +179,7 @@ model Interpreter {
   // "push" | "sms"
   follow_up_channel       String    @default("push")
   fcm_token               String?
+  web_push_subscription   String?
   notes                   String?
   is_active               Boolean   @default(true)
   failed_otp_attempts     Int       @default(0)
@@ -191,6 +192,7 @@ model Interpreter {
   clinics_not_allowed ClinicInterpreterBlock[]
   offers              AppointmentOffer[]
   appointments        Appointment[]           @relation("AssignedInterpreter")
+  appointments_as_b   Appointment[]           @relation("InterpreterB")
   refresh_tokens      RefreshToken[]
   sent_messages       Message[]               @relation("SentByInterpreter")
   follow_up_responses FollowUpResponse[]
@@ -361,6 +363,7 @@ model Patient {
   email                    String?
   preferred_language       String?
   notes                    String?
+  is_active                Boolean   @default(true)
   created_at               DateTime  @default(now())
   updated_at               DateTime  @updatedAt
 
@@ -486,6 +489,7 @@ model Appointment {
   type_id                    String
   language                   String
   interpreter_type_required  String
+  appointment_type           String?
   interpreter_id             String?
   clinic_id                  String
   agency_id        String
@@ -496,6 +500,7 @@ model Appointment {
   pre_auth_mileage           Int       @default(0)
   po_number                  String?
   billing_interpreter        String?
+  interpreter_b_id           String?
   source                     String    @default("manual")
   clock_in_time              DateTime?
   clock_in_lat               Float?
@@ -508,20 +513,16 @@ model Appointment {
   pay_rate                   Decimal?  @db.Decimal(10, 2)
   follow_up_status           String?
   shift_notes                String?
-  billing_billed             Boolean   @default(false)
-  billing_invoiced           Boolean   @default(false)
-  billing_lost               Boolean   @default(false)
-  billing_payment_under_claim Boolean  @default(false)
-  billing_pending_auth       Boolean   @default(false)
-  billing_retro              Boolean   @default(false)
-  billing_payment_status     String    @default("not_paid")
-  billing_approval_status    String    @default("pending_approval")
+  billing_amount             Decimal?  @db.Decimal(10, 2)
+  billing_status             String    @default("")
+  needs_update               Boolean   @default(false)
   created_at                 DateTime  @default(now())
   updated_at                 DateTime  @updatedAt
 
   organization       Organization       @relation(fields: [organization_id], references: [id])
   type               AppointmentType    @relation(fields: [type_id], references: [id])
   interpreter        Interpreter?       @relation("AssignedInterpreter", fields: [interpreter_id], references: [id])
+  interpreter_b      Interpreter?       @relation("InterpreterB", fields: [interpreter_b_id], references: [id])
   clinic             Clinic             @relation(fields: [clinic_id], references: [id])
   agency   Agency    @relation(fields: [agency_id], references: [id])
   patient            Patient            @relation(fields: [patient_id], references: [id])
@@ -539,6 +540,7 @@ model Appointment {
   @@index([organization_id, date_time])
   @@index([organization_id, status])
   @@index([interpreter_id, date_time])
+  @@index([interpreter_b_id])
   @@index([clinic_id])
   @@index([patient_id])
   @@index([agency_id])
@@ -677,6 +679,7 @@ model AppointmentOffer {
   offered_at     DateTime  @default(now())
   expires_at     DateTime?
   responded_at   DateTime?
+  message        String?
 
   appointment Appointment @relation(fields: [appointment_id], references: [id], onDelete: Cascade)
   interpreter Interpreter @relation(fields: [interpreter_id], references: [id])

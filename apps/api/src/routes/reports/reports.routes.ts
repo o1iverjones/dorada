@@ -2,11 +2,11 @@ import type { FastifyInstance } from "fastify";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { GenerateReportBodySchema, ReportListQuerySchema } from "@dorada/types";
+import { GenerateReportBodySchema, ReportListQuerySchema, ReportPreviewBodySchema } from "@dorada/types";
 import { authenticateAdmin } from "../../middleware/auth.js";
 import { requirePermission } from "../../middleware/rbac.js";
 import type { JwtPayload } from "../../middleware/auth.js";
-import { generateReport, getReportStatus, listReports } from "./reports.service.js";
+import { generateReport, getReportStatus, listReports, previewReport } from "./reports.service.js";
 import { getQueues } from "../../workers/queues.js";
 import { writeActivityLog } from "../../lib/activityLog.js";
 
@@ -19,6 +19,12 @@ export default async function reportRoutes(fastify: FastifyInstance) {
     const query = ReportListQuerySchema.parse(req.query);
     const payload = req.user as JwtPayload;
     return reply.send(await listReports(query, payload.organization_id, fastify.prisma));
+  });
+
+  fastify.post("/preview", { preHandler }, async (req, reply) => {
+    const body = ReportPreviewBodySchema.parse(req.body);
+    const payload = req.user as JwtPayload;
+    return reply.send(await previewReport(body, payload.organization_id, fastify.prisma));
   });
 
   fastify.post("/", { preHandler }, async (req, reply) => {
@@ -35,7 +41,6 @@ export default async function reportRoutes(fastify: FastifyInstance) {
     return reply.send(await getReportStatus(job_id, (req.user as JwtPayload).organization_id, fastify.prisma));
   });
 
-  /** Dev-only: serve locally saved report files when GCS is not configured. */
   fastify.get("/:job_id/download", { preHandler }, async (req, reply) => {
     const { job_id } = req.params as { job_id: string };
     const job = await fastify.prisma.reportJob.findFirst({
@@ -43,15 +48,22 @@ export default async function reportRoutes(fastify: FastifyInstance) {
     });
     if (!job) return reply.status(404).send({ error: "Not found" });
 
-    // Only serve local files (no gcs_path stored)
-    if (job.gcs_path) return reply.status(400).send({ error: "Use signed URL for GCS files" });
+    const contentType = job.format === "csv" ? "text/csv" : "application/pdf";
+    const downloadName = `report-${job.type}-${job_id.slice(0, 8)}.${job.format}`;
+
+    if (job.gcs_path) {
+      const { downloadAsBuffer } = await import("../../integrations/r2.js");
+      const buffer = await downloadAsBuffer(job.gcs_path);
+      return reply
+        .type(contentType)
+        .header("Content-Disposition", `attachment; filename="${downloadName}"`)
+        .send(Buffer.from(buffer));
+    }
 
     const filename = `${job_id}.${job.format}`;
     const filepath = path.join(LOCAL_REPORTS_DIR, filename);
     if (!fs.existsSync(filepath)) return reply.status(404).send({ error: "File not found on disk" });
 
-    const contentType = job.format === "csv" ? "text/csv" : "application/pdf";
-    const downloadName = `report-${job.type}-${job_id.slice(0, 8)}.${job.format}`;
     return reply
       .header("Content-Type", contentType)
       .header("Content-Disposition", `attachment; filename="${downloadName}"`)

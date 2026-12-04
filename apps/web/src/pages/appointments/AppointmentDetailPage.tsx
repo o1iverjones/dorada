@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { getSocket } from "../../lib/socket.js";
-import { useAppointment, useCancelAppointment, useOfferAppointment, useUpdateAppointment, useAppointmentActivity, useAppointmentNotes, useAddAppointmentNote, useUploadAppointmentNoteImage, usePatchClockTimes, useAppointmentMedia, useManualConfirm, useUnassignInterpreter, usePatchBilling, useDeleteOffer, type BillingFields } from "../../hooks/useAppointments.js";
+import { useAppointment, useCancelAppointment, useReactivateAppointment, useOfferAppointment, useUpdateAppointment, useAppointmentActivity, useAppointmentNotes, useAddAppointmentNote, useUploadAppointmentNoteImage, usePatchClockTimes, useAppointmentMedia, useManualConfirm, useUnassignInterpreter, usePatchBilling, usePatchPayRate, useToggleNeedsUpdate, useDeleteOffer, type BillingFields } from "../../hooks/useAppointments.js";
 import { useInterpreters } from "../../hooks/useInterpreters.js";
 import { useClinic, useClinics, useClinicDoctors } from "../../hooks/useClinics.js";
 import { useAgencies } from "../../hooks/useAgencies.js";
@@ -38,12 +38,14 @@ type FormState = {
   type_id: string;
   language: string;
   interpreter_type_required: "certified" | "qualified";
+  appointment_type: "in_person" | "telemed" | "qme" | "pt" | null;
   clinic_id: string;
   agency_id: string;
   patient_id: string;
   referring_physician: string;
   po_number: string;
   billing_interpreter: string;
+  interpreter_b_id: string;
   pre_auth_amount: number;
   pre_auth_mileage: number;
   dob: string; // "YYYY-MM-DD" or ""
@@ -77,6 +79,28 @@ function ClinicConfirmedToggle({ appointmentId, confirmed, label }: { appointmen
   );
 }
 
+function NeedsUpdateButton({ appointmentId, needsUpdate }: { appointmentId: string; needsUpdate: boolean }) {
+  const { t } = useTranslation();
+  const toggle = useToggleNeedsUpdate(appointmentId);
+  return (
+    <div className="flex items-center justify-between text-sm">
+      <span className="text-muted-foreground">{t("appointments.needs_update")}</span>
+      <button
+        type="button"
+        onClick={() => toggle.mutate()}
+        disabled={toggle.isPending}
+        className={`px-4 py-1.5 rounded-md text-xs font-medium border transition-colors ${
+          needsUpdate
+            ? "bg-red-100 border-red-300 text-red-700 hover:bg-red-200"
+            : "bg-muted border-input text-muted-foreground hover:bg-accent"
+        }`}
+      >
+        {t("appointments.update_btn")}
+      </button>
+    </div>
+  );
+}
+
 export function AppointmentDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { t } = useTranslation();
@@ -96,6 +120,8 @@ export function AppointmentDetailPage() {
   const [patientArrivedForm, setPatientArrivedForm] = useState("");
   const [clockOutForm, setClockOutForm] = useState("");
   const [confirmUnassign, setConfirmUnassign] = useState(false);
+  const [editingPayRate, setEditingPayRate] = useState(false);
+  const [payRateForm, setPayRateForm] = useState("");
   const [pendingAgencyId, setPendingAgencyId] = useState<string | null>(null);
   const [activityPage, setActivityPage] = useState(0);
   const [highlightPo, setHighlightPo] = useState(false);
@@ -113,6 +139,7 @@ export function AppointmentDetailPage() {
   }, [id, refetch]);
 
   const cancel = useCancelAppointment(id!);
+  const reactivate = useReactivateAppointment(id!);
   const offer = useOfferAppointment(id!);
   const update = useUpdateAppointment(id!);
   const patchClock = usePatchClockTimes(id!);
@@ -125,7 +152,9 @@ export function AppointmentDetailPage() {
   const { data: mediaData } = useAppointmentMedia(id!);
   const manualConfirm = useManualConfirm(id!);
   const unassign = useUnassignInterpreter(id!);
+  const patchPayRate = usePatchPayRate(id!);
   const deleteOffer = useDeleteOffer(id!);
+  const toggleNeedsUpdate = useToggleNeedsUpdate(id!);
 
   // Lookup data for edit mode
   const { data: clinicsData } = useClinics({ limit: "500" });
@@ -190,12 +219,14 @@ export function AppointmentDetailPage() {
       type_id: (a!.type as Record<string, unknown>)?.id as string ?? "",
       language: a!.language as string ?? "",
       interpreter_type_required: (a!.interpreter_type_required as string)?.toLowerCase() as "certified" | "qualified",
+      appointment_type: (a!.appointment_type as string | null) as "in_person" | "telemed" | "qme" | "pt" | null ?? null,
       clinic_id: (a!.clinic as Record<string, unknown>)?.id as string ?? "",
       agency_id: (a!.agency as Record<string, unknown>)?.id as string ?? "",
       patient_id: (a!.patient as Record<string, unknown>)?.id as string ?? "",
       referring_physician: a!.referring_physician as string ?? "",
       po_number: a!.po_number as string ?? "",
       billing_interpreter: a!.billing_interpreter as string ?? "",
+      interpreter_b_id: (a!.interpreter_b_id as string) ?? "",
       pre_auth_amount: Number(a!.pre_auth_amount ?? 0),
       pre_auth_mileage: Number(a!.pre_auth_mileage ?? 0),
       dob: ((a!.patient as Record<string, unknown>)?.date_of_birth as string | null)?.slice(0, 10) ?? "",
@@ -216,12 +247,16 @@ export function AppointmentDetailPage() {
         ...(form.type_id ? { type_id: form.type_id } : {}),
         ...(form.language ? { language: form.language } : {}),
         ...(form.interpreter_type_required ? { interpreter_type_required: form.interpreter_type_required } : {}),
+        appointment_type: form.appointment_type || null,
         ...(form.clinic_id ? { clinic_id: form.clinic_id } : {}),
         ...(form.agency_id ? { agency_id: form.agency_id } : {}),
         ...(form.patient_id ? { patient_id: form.patient_id } : {}),
         referring_physician: form.referring_physician || undefined,
         po_number: form.po_number || undefined,
-        billing_interpreter: form.billing_interpreter || null,
+        billing_interpreter: form.interpreter_b_id
+          ? ((allInterpreterList.find((i) => i.id === form.interpreter_b_id)?.name as string) ?? (form.billing_interpreter || null))
+          : null,
+        interpreter_b_id: form.interpreter_b_id || null,
         pre_auth_amount: form.pre_auth_amount,
         pre_auth_mileage: Math.round(form.pre_auth_mileage),
         ...(form.status !== (a!.status as string) ? { status: form.status as import("@dorada/types").AppointmentStatus } : {}),
@@ -248,6 +283,15 @@ export function AppointmentDetailPage() {
     try {
       await cancel.mutateAsync(undefined);
       toast({ title: t("appointments.cancelled") });
+    } catch {
+      toast({ title: t("common.error"), variant: "destructive" });
+    }
+  }
+
+  async function handleReactivate() {
+    try {
+      await reactivate.mutateAsync(undefined);
+      toast({ title: t("appointments.reactivated") });
     } catch {
       toast({ title: t("common.error"), variant: "destructive" });
     }
@@ -287,6 +331,7 @@ export function AppointmentDetailPage() {
                       type_id: a.type_id,
                       language: a.language,
                       interpreter_type_required: a.interpreter_type_required,
+                      appointment_type: a.appointment_type,
                       clinic_id: (a.clinic as Record<string, unknown>)?.id,
                       agency_id: (a.agency as Record<string, unknown>)?.id,
                       patient_id: (a.patient as Record<string, unknown>)?.id,
@@ -303,6 +348,11 @@ export function AppointmentDetailPage() {
                     {t("appointments.cancel")}
                   </Button>
                 )}
+                {a.status === "cancelled" && (
+                  <Button onClick={handleReactivate} disabled={reactivate.isPending}>
+                    {t("appointments.reactivate")}
+                  </Button>
+                )}
               </>
             )}
           </div>
@@ -310,310 +360,285 @@ export function AppointmentDetailPage() {
       />
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>{t("appointments.details")}</CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm p-0 pb-2">
-
-            {/* Patient */}
-            <div className="px-6 py-2.5 even:bg-muted/40">
-              {editing ? (
-                <InlineRow label={t("appointments.patient")}>
-                  <AutocompleteInput options={patientOptions} value={form.patient_id} onChange={(v) => set("patient_id", v)} placeholder={t("common.search")} />
-                </InlineRow>
-              ) : (
-                <Field label={t("appointments.patient")} value={
-                  <button onClick={() => navigate(`/patients/${(a.patient as Record<string, unknown>)?.id as string}`)} className="font-bold text-primary hover:underline text-base">
-                    {((a.patient as Record<string, unknown>)?.name as string ?? "—").toUpperCase()}
-                  </button>
-                } />
-              )}
-            </div>
-
-            {/* Interpreter */}
-            <div className="px-6 py-2.5 even:bg-muted/40">
-              {editing ? (
-                <InlineRow label={t("appointments.interpreter")}>
-                  <div className="flex items-center gap-2">
-                    {(a.interpreter as Record<string, unknown>)?.name ? (
-                      <>
-                        <span className="font-bold text-sm">
-                          {(a.interpreter as Record<string, unknown>)?.name as string}
-                        </span>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="h-7 text-destructive border-destructive hover:bg-destructive/10"
-                          onClick={() => setConfirmUnassign(true)}
-                        >
-                          <UserX className="h-3.5 w-3.5 mr-1" />
-                          {t("appointments.unassign")}
-                        </Button>
-                      </>
-                    ) : (
-                      <span className="text-sm text-muted-foreground">{t("appointments.unassigned")} — {t("appointments.select_interpreters_below", { defaultValue: "use the card below to assign" })}</span>
-                    )}
-                  </div>
-                </InlineRow>
-              ) : (
-                <Field label={t("appointments.interpreter")} value={
-                  (a.interpreter as Record<string, unknown>)?.id ? (
-                    <button
-                      type="button"
-                      className="font-bold text-primary hover:underline text-left"
-                      onClick={() => navigate(`/interpreters/${(a.interpreter as Record<string, unknown>).id}`)}
-                    >
-                      {(a.interpreter as Record<string, unknown>).name as string}
+        {/* ── LEFT COLUMN ── */}
+        <div className="space-y-6">
+          {/* Patient Details */}
+          <Card>
+            <CardHeader>
+              <CardTitle>{t("appointments.patient_details")}</CardTitle>
+            </CardHeader>
+            <CardContent className="text-sm p-0 pb-2">
+              {/* Patient */}
+              <div className="px-6 py-2.5 even:bg-muted/40">
+                {editing ? (
+                  <InlineRow label={t("appointments.patient")}>
+                    <AutocompleteInput options={patientOptions} value={form.patient_id} onChange={(v) => set("patient_id", v)} placeholder={t("common.search")} />
+                  </InlineRow>
+                ) : (
+                  <Field label={t("appointments.patient")} value={
+                    <button onClick={() => navigate(`/patients/${(a.patient as Record<string, unknown>)?.id as string}`)} className="font-bold text-primary hover:underline text-base">
+                      {((a.patient as Record<string, unknown>)?.name as string ?? "—").toUpperCase()}
                     </button>
-                  ) : (
-                    <span className="font-bold">{t("appointments.unassigned")}</span>
-                  )
-                } />
-              )}
-            </div>
+                  } />
+                )}
+              </div>
 
-            {/* PO Number */}
-            <div ref={poRef} className={`px-6 py-2.5 even:bg-muted/40 transition-colors duration-300 ${highlightPo ? "ring-2 ring-inset ring-destructive bg-destructive/5" : ""}`}>
-              {editing ? (
-                <InlineRow label={t("appointments.po_number")}>
-                  <Input className="h-7 text-sm" value={form.po_number} onChange={(e) => set("po_number", e.target.value)} placeholder="—" />
-                </InlineRow>
-              ) : (
-                <Field label={t("appointments.po_number")} value={(a.po_number as string) ?? "—"} />
-              )}
-            </div>
+              {/* DOB */}
+              <div className="px-6 py-2.5 even:bg-muted/40">
+                {editing ? (
+                  <InlineRow label={t("appointments.dob")}>
+                    <Input type="date" className="h-7 text-sm" value={form.dob} onChange={(e) => set("dob", e.target.value)} />
+                  </InlineRow>
+                ) : (
+                  <Field label={t("appointments.dob")} value={
+                    (a.patient as Record<string, unknown>)?.date_of_birth
+                      ? new Date((a.patient as Record<string, unknown>).date_of_birth as string).toLocaleDateString([], { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" })
+                      : "—"
+                  } />
+                )}
+              </div>
 
-            {/* Date/Time */}
-            <div className="px-6 py-2.5 even:bg-muted/40">
-              {editing ? (
-                <InlineRow label={t("appointments.date_time")} wide>
-                  <DateTimePicker value={form.date_time} onChange={(v) => set("date_time", v)} />
-                </InlineRow>
-              ) : (
-                <Field label={t("appointments.date_time")} value={formatInTz(a.date_time as string, { dateStyle: "medium", timeStyle: "short" }, tz)} />
-              )}
-            </div>
+              {/* Agency */}
+              <div className="px-6 py-2.5 even:bg-muted/40">
+                {editing ? (
+                  <InlineRow label={t("appointments.agency")}>
+                    <AutocompleteInput options={agencyOptions} value={form.agency_id} onChange={(v) => { if (v) { setPendingAgencyId(v); } else { set("agency_id", v); } }} placeholder={t("common.search")} />
+                  </InlineRow>
+                ) : (
+                  <Field label={t("appointments.agency")} value={
+                    (a.agency as Record<string, unknown>)?.id
+                      ? <button type="button" className="text-primary hover:underline font-medium text-left" onClick={() => navigate(`/agencies/${(a.agency as Record<string, unknown>).id}`)}>{(a.agency as Record<string, unknown>).name as string}</button>
+                      : "—"
+                  } />
+                )}
+              </div>
 
-            {/* Status */}
-            <div className="px-6 py-2.5 even:bg-muted/40">
-              {editing ? (
-                <InlineRow label={t("appointments.status")} wide>
-                  <Select value={form.status} onValueChange={(v) => set("status", v)}>
-                    <SelectTrigger className="h-7 text-sm">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {[
-                        "unassigned", "pending_offer", "accepted", "in_progress", "completed",
-                        "cancelled", "late_cancellation", "no_show", "rescheduled",
-                        "double_booking", "pt_speaks_eng", "dr_speaks_es",
-                      ].map((s) => (
-                        <SelectItem key={s} value={s}>
-                          {t(`appointment.status.${s}`, { defaultValue: s.replace(/_/g, " ") })}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </InlineRow>
-              ) : (
-                <Field label={t("appointments.status")} value={<StatusBadge status={a.status as string} />} />
-              )}
-            </div>
+              {/* PO Number */}
+              <div ref={poRef} className={`px-6 py-2.5 even:bg-muted/40 transition-colors duration-300 ${highlightPo ? "ring-2 ring-inset ring-destructive bg-destructive/5" : ""}`}>
+                {editing ? (
+                  <InlineRow label={t("appointments.po_number")}>
+                    <Input className="h-7 text-sm" value={form.po_number} onChange={(e) => set("po_number", e.target.value)} placeholder="—" />
+                  </InlineRow>
+                ) : (
+                  <Field label={t("appointments.po_number")} value={(a.po_number as string) ?? "—"} />
+                )}
+              </div>
+            </CardContent>
+          </Card>
 
-            {/* Interpreter B */}
-            <div className="px-6 py-2.5 even:bg-muted/40">
-              {editing ? (
-                <InlineRow label={t("appointments.billing_interpreter")}>
-                  <AutocompleteInput
-                    options={allInterpreterList.map((i) => ({ value: i.name as string, label: i.name as string }))}
-                    value={form.billing_interpreter}
-                    onChange={(v) => set("billing_interpreter", v)}
-                    placeholder="—"
-                    freeText
-                  />
-                </InlineRow>
-              ) : (
-                <Field label={t("appointments.billing_interpreter")} value={(a.billing_interpreter as string) ?? "—"} />
-              )}
-            </div>
-
-            {/* Interpreter B cert number */}
-            <div className="px-6 py-2.5 even:bg-muted/40">
-              {(() => {
-                const interpBName = editing ? form.billing_interpreter : (a.billing_interpreter as string | null);
-                const interpB = interpBName ? allInterpreterList.find((i) => (i.name as string) === interpBName) : null;
-                const certNum = (interpB?.certificate_number as string | null) ?? null;
-                return <Field label="Cert number" value={certNum ?? "—"} />;
-              })()}
-            </div>
-
-            {/* DOB */}
-            <div className="px-6 py-2.5 even:bg-muted/40">
-              {editing ? (
-                <InlineRow label={t("appointments.dob")}>
-                  <Input
-                    type="date"
-                    className="h-7 text-sm"
-                    value={form.dob}
-                    onChange={(e) => set("dob", e.target.value)}
-                  />
-                </InlineRow>
-              ) : (
-                <Field label={t("appointments.dob")} value={
-                  (a.patient as Record<string, unknown>)?.date_of_birth
-                    ? new Date((a.patient as Record<string, unknown>).date_of_birth as string).toLocaleDateString([], { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" })
-                    : "—"
-                } />
-              )}
-            </div>
-
-            {/* Interpreter Type */}
-            <div className="px-6 py-2.5 even:bg-muted/40">
-              {editing ? (
-                <div className="space-y-1.5">
-                  <span className="text-muted-foreground">{t("appointments.type")}</span>
-                  <div className="flex gap-2">
-                    {certQualTypes.map((ty) => (
-                      <button key={ty.id} type="button" onClick={() => { set("type_id", ty.id); set("interpreter_type_required", ty.name.toLowerCase() as "certified" | "qualified"); }}
-                        className={`rounded-full border px-3 py-0.5 text-xs transition-colors ${form.type_id === ty.id ? "border-primary bg-primary text-primary-foreground" : "border-input hover:bg-accent"}`}>
-                        {ty.name}
+          {/* Interpreter Details */}
+          <Card>
+            <CardHeader>
+              <CardTitle>{t("appointments.interpreter_details")}</CardTitle>
+            </CardHeader>
+            <CardContent className="text-sm p-0 pb-2">
+              {/* Interpreter */}
+              <div className="px-6 py-2.5 even:bg-muted/40">
+                {editing ? (
+                  <InlineRow label={t("appointments.interpreter")}>
+                    <div className="flex items-center gap-2">
+                      {(a.interpreter as Record<string, unknown>)?.name ? (
+                        <>
+                          <span className="font-bold text-sm">
+                            {(a.interpreter as Record<string, unknown>)?.name as string}
+                          </span>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-7 text-destructive border-destructive hover:bg-destructive/10"
+                            onClick={() => setConfirmUnassign(true)}
+                          >
+                            <UserX className="h-3.5 w-3.5 mr-1" />
+                            {t("appointments.unassign")}
+                          </Button>
+                        </>
+                      ) : (
+                        <span className="text-sm text-muted-foreground">{t("appointments.unassigned")} — {t("appointments.select_interpreters_below", { defaultValue: "use the card below to assign" })}</span>
+                      )}
+                    </div>
+                  </InlineRow>
+                ) : (
+                  <Field label={t("appointments.interpreter")} value={
+                    (a.interpreter as Record<string, unknown>)?.id ? (
+                      <button
+                        type="button"
+                        className="font-bold text-primary hover:underline text-left"
+                        onClick={() => navigate(`/interpreters/${(a.interpreter as Record<string, unknown>).id}`)}
+                      >
+                        {(a.interpreter as Record<string, unknown>).name as string}
                       </button>
-                    ))}
-                  </div>
+                    ) : (
+                      <span className="font-bold">{t("appointments.unassigned")}</span>
+                    )
+                  } />
+                )}
+              </div>
+
+              {/* Cert number */}
+              {a.interpreter && (a.interpreter as Record<string, unknown>).certificate_number && (
+                <div className="px-6 py-2.5 even:bg-muted/40">
+                  <Field label={t("appointments.cert_number")} value={(a.interpreter as Record<string, unknown>).certificate_number as string} />
                 </div>
-              ) : (
-                <Field label={t("appointments.interpreter_type")} value={t(`interpreters.${a.interpreter_type_required as string}`, { defaultValue: a.interpreter_type_required as string })} />
               )}
-            </div>
 
-            {/* Duration */}
-            <div className="px-6 py-2.5 even:bg-muted/40">
-              {editing ? (
-                <InlineRow label={t("appointments.duration")}>
-                  <DurationInput value={form.duration_minutes} onChange={(mins) => set("duration_minutes", mins)} className="h-7 text-sm" />
-                </InlineRow>
-              ) : (
-                <Field label={t("appointments.duration")} value={formatDuration(a.duration_minutes as number)} />
+              {/* Pay rate */}
+              {a.interpreter && (
+                <div className="px-6 py-2.5 even:bg-muted/40">
+                  {editingPayRate ? (
+                    <div className="flex items-center gap-2">
+                      <span className="text-muted-foreground min-w-[120px]">{t("interpreters.pay_rate")}</span>
+                      <span className="text-muted-foreground">$</span>
+                      <Input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        className="w-24 h-7 text-sm"
+                        value={payRateForm}
+                        onChange={(e) => setPayRateForm(e.target.value)}
+                        autoFocus
+                      />
+                      <span className="text-muted-foreground text-sm">/hr</span>
+                      <Button size="sm" variant="default" className="h-7 text-xs" disabled={patchPayRate.isPending}
+                        onClick={async () => {
+                          const val = parseFloat(payRateForm);
+                          if (isNaN(val) || val < 0) return;
+                          try {
+                            await patchPayRate.mutateAsync(val);
+                            setEditingPayRate(false);
+                            toast({ title: t("common.saved") });
+                          } catch { toast({ title: t("common.error"), variant: "destructive" }); }
+                        }}
+                      >{t("common.save")}</Button>
+                      <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setEditingPayRate(false)}>{t("common.cancel")}</Button>
+                    </div>
+                  ) : (
+                    <div className="flex items-baseline gap-2">
+                      <Field label={t("interpreters.pay_rate")} value={
+                        a.pay_rate != null
+                          ? <span className="font-semibold">${Number(a.pay_rate).toFixed(2)}/hr <span className="text-xs text-muted-foreground font-normal">(override)</span></span>
+                          : (a.interpreter as Record<string, unknown>).pay_rate != null
+                            ? `$${Number((a.interpreter as Record<string, unknown>).pay_rate).toFixed(2)}/hr`
+                            : "—"
+                      } />
+                      <button type="button" className="text-xs text-primary hover:underline ml-1"
+                        onClick={() => {
+                          setPayRateForm(a.pay_rate != null ? Number(a.pay_rate).toFixed(2) : (a.interpreter as Record<string, unknown>).pay_rate != null ? Number((a.interpreter as Record<string, unknown>).pay_rate).toFixed(2) : "");
+                          setEditingPayRate(true);
+                        }}
+                      >{t("appointments.pay_rate_override")}</button>
+                      {a.pay_rate != null && (
+                        <button type="button" className="text-xs text-destructive hover:underline"
+                          onClick={async () => {
+                            try {
+                              await patchPayRate.mutateAsync(null);
+                              toast({ title: t("common.saved") });
+                            } catch { toast({ title: t("common.error"), variant: "destructive" }); }
+                          }}
+                        >{t("appointments.pay_rate_clear")}</button>
+                      )}
+                    </div>
+                  )}
+                </div>
               )}
-            </div>
 
-            {/* Language */}
-            {showLanguage && (
+              {/* Interpreter B */}
+              <div className="px-6 py-2.5 even:bg-muted/40">
+                {editing ? (
+                  <InlineRow label={t("appointments.billing_interpreter")}>
+                    <AutocompleteInput
+                      options={allInterpreterList.map((i) => ({ value: i.id as string, label: i.name as string }))}
+                      value={form.interpreter_b_id}
+                      onChange={(v) => set("interpreter_b_id", v)}
+                      placeholder="—"
+                    />
+                  </InlineRow>
+                ) : (
+                  <Field label={t("appointments.billing_interpreter")} value={
+                    (a.interpreter_b as Record<string, unknown>)?.name as string ?? (a.billing_interpreter as string) ?? "—"
+                  } />
+                )}
+              </div>
+
+              {/* Interpreter B Cert number */}
+              {(a.interpreter_b as Record<string, unknown>)?.certificate_number && (
+                <div className="px-6 py-2.5 even:bg-muted/40">
+                  <Field label={t("appointments.cert_number")} value={(a.interpreter_b as Record<string, unknown>).certificate_number as string} />
+                </div>
+              )}
+
+              {/* Interpreter B Pay rate */}
+              {(a.interpreter_b as Record<string, unknown>)?.pay_rate != null && (
+                <div className="px-6 py-2.5 even:bg-muted/40">
+                  <Field label={t("interpreters.pay_rate")} value={`$${Number((a.interpreter_b as Record<string, unknown>).pay_rate).toFixed(2)}/hr`} />
+                </div>
+              )}
+
+              {/* Interpreter Type */}
               <div className="px-6 py-2.5 even:bg-muted/40">
                 {editing ? (
                   <div className="space-y-1.5">
-                    <span className="text-muted-foreground">{t("appointments.language")}</span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {LANGUAGES.map((lang) => (
-                        <button key={lang} type="button" onClick={() => set("language", lang)}
-                          className={`rounded-full border px-3 py-0.5 text-xs transition-colors ${form.language === lang ? "border-primary bg-primary text-primary-foreground" : "border-input hover:bg-accent"}`}>
-                          {lang}
+                    <span className="text-muted-foreground">{t("appointments.type")}</span>
+                    <div className="flex gap-2">
+                      {certQualTypes.map((ty) => (
+                        <button key={ty.id} type="button" onClick={() => { set("type_id", ty.id); set("interpreter_type_required", ty.name.toLowerCase() as "certified" | "qualified"); }}
+                          className={`rounded-full border px-3 py-0.5 text-xs transition-colors ${form.type_id === ty.id ? "border-primary bg-primary text-primary-foreground" : "border-input hover:bg-accent"}`}>
+                          {ty.name}
                         </button>
                       ))}
                     </div>
                   </div>
                 ) : (
-                  <Field label={t("appointments.language")} value={a.language as string} />
+                  <Field label={t("appointments.interpreter_type")} value={t(`interpreters.${a.interpreter_type_required as string}`, { defaultValue: a.interpreter_type_required as string })} />
                 )}
               </div>
-            )}
 
-            {/* Clinic */}
-            <div className="px-6 py-2.5 even:bg-muted/40">
-              {editing ? (
-                <InlineRow label={t("appointments.clinic")}>
-                  <AutocompleteInput options={clinicOptions} value={form.clinic_id} onChange={(v) => { set("clinic_id", v); set("referring_physician", ""); }} placeholder={t("common.search")} />
-                </InlineRow>
-              ) : (
-                <Field label={t("appointments.clinic")} value={
-                  (a.clinic as Record<string, unknown>)?.id
-                    ? <button type="button" className="text-primary hover:underline font-medium text-left" onClick={() => navigate(`/clinics/${(a.clinic as Record<string, unknown>).id}`)}>{(a.clinic as Record<string, unknown>).name as string}</button>
-                    : "—"
-                } />
-              )}
-            </div>
-
-            {/* Clinic / Patient Confirmed toggle */}
-            {!editing && (
-              <div className="px-6 py-2.5 even:bg-muted/40">
-                <ClinicConfirmedToggle appointmentId={a.id as string} confirmed={a.clinic_confirmed as boolean ?? false} label={t("appointments.clinic_confirmed")} />
-              </div>
-            )}
-
-            {/* Clinic phone */}
-            {!editing && (
-              <div className="px-6 py-2.5 even:bg-muted/40">
-                <Field label={t("appointments.clinic_phone")} value={<PhoneLink phone={(a.clinic as Record<string, unknown>)?.phone as string} />} />
-              </div>
-            )}
-
-            {/* Agency */}
-            <div className="px-6 py-2.5 even:bg-muted/40">
-              {editing ? (
-                <InlineRow label={t("appointments.agency")}>
-                  <AutocompleteInput options={agencyOptions} value={form.agency_id} onChange={(v) => { if (v) { setPendingAgencyId(v); } else { set("agency_id", v); } }} placeholder={t("common.search")} />
-                </InlineRow>
-              ) : (
-                <Field label={t("appointments.agency")} value={
-                  (a.agency as Record<string, unknown>)?.id
-                    ? <button type="button" className="text-primary hover:underline font-medium text-left" onClick={() => navigate(`/agencies/${(a.agency as Record<string, unknown>).id}`)}>{(a.agency as Record<string, unknown>).name as string}</button>
-                    : "—"
-                } />
-              )}
-            </div>
-
-            {/* Provider */}
-            {(editing || a.referring_physician) && (
+              {/* Status */}
               <div className="px-6 py-2.5 even:bg-muted/40">
                 {editing ? (
-                  <InlineRow label={t("appointments.provider")}>
-                    <AutocompleteInput options={providerOptions} value={form.referring_physician} onChange={(v) => set("referring_physician", v)} placeholder={t("common.search")} freeText />
+                  <InlineRow label={t("appointments.status")} wide>
+                    <Select value={form.status} onValueChange={(v) => set("status", v)}>
+                      <SelectTrigger className="h-7 text-sm">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {[
+                          "unassigned", "pending_offer", "accepted", "in_progress", "completed",
+                          "cancelled", "late_cancellation", "no_show", "rescheduled",
+                          "double_booking", "pt_speaks_eng", "dr_speaks_es",
+                        ].map((s) => (
+                          <SelectItem key={s} value={s}>
+                            {t(`appointment.status.${s}`, { defaultValue: s.replace(/_/g, " ") })}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </InlineRow>
                 ) : (
-                  <Field label={t("appointments.provider")} value={a.referring_physician as string} />
+                  <Field label={t("appointments.status")} value={<StatusBadge status={a.status as string} />} />
                 )}
               </div>
-            )}
+            </CardContent>
+          </Card>
+        </div>
 
-            {/* Pre-auth rate */}
-            {editing && (
-              <div className="px-6 py-2.5 even:bg-muted/40">
-                <InlineRow label={t("settings.interpreter_rates")}>
-                  <select
-                    className="w-full rounded-md border border-input bg-background px-2 py-1 text-sm"
-                    value={form.pre_auth_amount}
-                    onChange={(e) => set("pre_auth_amount", parseFloat(e.target.value) || 0)}
-                  >
-                    <option value="">{t("common.select")}</option>
-                    {interpreterRates.map((r) => (
-                      <option key={r.id} value={r.amount}>{r.title} — ${r.amount.toFixed(2)}</option>
-                    ))}
-                  </select>
-                </InlineRow>
-              </div>
-            )}
-
-            {/* Pre-auth mileage */}
-            {editing && (
-              <div className="px-6 py-2.5 even:bg-muted/40">
-                <InlineRow label={t("appointments.pre_auth_mileage")}>
-                  <Input type="number" step="0.1" min={0} className="h-7 text-sm" value={form.pre_auth_mileage} onChange={(e) => set("pre_auth_mileage", Number(e.target.value))} />
-                </InlineRow>
-              </div>
-            )}
-
-          </CardContent>
-        </Card>
-
+        {/* ── RIGHT COLUMN ── */}
         <div className="space-y-6">
-          <LocationCard clinic={a.clinic as Record<string, unknown>} physician={a.referring_physician as string | null} />
-          <BillingCard appointmentId={id!} appointment={a} onPoRequired={() => {
-            poRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-            setHighlightPo(true);
-            setTimeout(() => setHighlightPo(false), 3000);
-          }} />
+          {/* Appointment (location + scheduling) */}
+          <AppointmentCard
+            clinic={a.clinic as Record<string, unknown>}
+            appointment={a}
+            editing={editing}
+            form={form}
+            set={set}
+            showLanguage={showLanguage}
+            clinicOptions={clinicOptions}
+            providerOptions={providerOptions}
+            tz={tz}
+            navigate={navigate}
+            t={t}
+          />
+          <BillingCard appointmentId={id!} appointment={a} editing={editing} />
         </div>
 
         {a.shift_notes && (
@@ -664,9 +689,16 @@ export function AppointmentDetailPage() {
                         : "bg-yellow-50 border-yellow-300"
                     }`}
                   >
-                    <span className={`font-medium ${isDeclined ? "text-muted-foreground line-through" : "text-yellow-900"}`}>
-                      {(o.interpreter as Record<string, unknown>)?.name as string}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className={`font-medium ${isDeclined ? "text-muted-foreground line-through" : "text-yellow-900"}`}>
+                        {(o.interpreter as Record<string, unknown>)?.name as string}
+                      </span>
+                      {o.message && (
+                        <span className="rounded bg-amber-100 border border-amber-300 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                          {o.message as string}
+                        </span>
+                      )}
+                    </div>
                     <div className="flex items-center gap-3">
                       {isDeclined ? (
                         <span className="rounded-full bg-red-100 border border-red-300 px-2.5 py-0.5 text-xs font-semibold text-red-700">
@@ -1089,26 +1121,62 @@ export function AppointmentDetailPage() {
   );
 }
 
-function BillingCard({ appointmentId, appointment, onPoRequired }: { appointmentId: string; appointment: Record<string, unknown>; onPoRequired: () => void }) {
+const BILLING_STATUSES = [
+  "Pending Approval",
+  "Approved",
+  "Invoiced",
+  "Billed",
+  "Payment Under Claim",
+  "Lost",
+  "Not Paid",
+  "Retro",
+  "Paid",
+];
+
+function BillingCard({ appointmentId, appointment, editing }: { appointmentId: string; appointment: Record<string, unknown>; editing: boolean }) {
   const { t } = useTranslation();
   const patch = usePatchBilling(appointmentId);
 
   const b = appointment as unknown as BillingFields & Record<string, unknown>;
+  const rawAmount = b.billing_amount as unknown as string | number | null;
+  const initialAmount = rawAmount != null && Number(rawAmount) !== 0 ? String(rawAmount) : "";
+  const [amountInput, setAmountInput] = useState(initialAmount);
+  const [statusOpen, setStatusOpen] = useState(false);
+  const [statusSearch, setStatusSearch] = useState("");
+  const statusRef = useRef<HTMLDivElement>(null);
 
-  function toggle(field: keyof BillingFields, value: boolean | string) {
-    patch.mutate({ [field]: value } as Partial<BillingFields>);
+  const currentStatus = (b.billing_status as string) ?? "";
+  const filteredStatuses = statusSearch.trim()
+    ? BILLING_STATUSES.filter((s) => s.toLowerCase().includes(statusSearch.toLowerCase()))
+    : BILLING_STATUSES;
+
+  function saveAmount() {
+    const val = amountInput.trim() === "" ? null : parseFloat(amountInput);
+    if (val !== null && isNaN(val)) return;
+    patch.mutate({ billing_amount: val });
   }
 
-  const checkboxes: { field: keyof BillingFields; label: string }[] = [
-    { field: "billing_invoiced",             label: t("appointments.billing_invoiced") },
-    { field: "billing_billed",               label: t("appointments.billing_billed") },
-    { field: "billing_payment_under_claim",  label: t("appointments.billing_payment_under_claim") },
-    { field: "billing_lost",                 label: t("appointments.billing_lost") },
-    { field: "billing_retro",                label: t("appointments.billing_retro") },
-  ];
+  function selectStatus(status: string) {
+    patch.mutate({ billing_status: status });
+    setStatusOpen(false);
+    setStatusSearch("");
+  }
 
-  const paymentStatus = (b.billing_payment_status as string) ?? "not_paid";
-  const approvalStatus = (b.billing_approval_status as string) ?? "pending_approval";
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (statusRef.current && !statusRef.current.contains(e.target as Node)) {
+        setStatusOpen(false);
+        setStatusSearch("");
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const statusColorClass =
+    currentStatus === "Paid" ? "text-green-700 font-bold" :
+    currentStatus === "Lost" ? "text-red-700 font-bold" :
+    "font-bold";
 
   return (
     <Card>
@@ -1116,79 +1184,112 @@ function BillingCard({ appointmentId, appointment, onPoRequired }: { appointment
         <CardTitle>{t("appointments.billing")}</CardTitle>
       </CardHeader>
       <CardContent className="px-4 pb-4 space-y-4">
-        {/* Checkboxes */}
-        <div className="grid grid-cols-2 gap-x-4 gap-y-2">
-          {checkboxes.map(({ field, label }) => (
-            <label key={field} className="flex items-center gap-2 text-sm cursor-pointer select-none">
+        {/* Billing amount */}
+        <div className="flex items-center justify-between text-sm">
+          <span className="text-muted-foreground">{t("appointments.billing_amount")}</span>
+          {editing ? (
+            <div className="flex items-center gap-1">
+              <span className="text-muted-foreground">$</span>
               <input
-                type="checkbox"
-                className="h-4 w-4 rounded border-gray-300 accent-primary"
-                checked={!!b[field]}
-                onChange={(e) => toggle(field, e.target.checked)}
+                type="number"
+                min="0"
+                step="0.01"
+                className="w-28 rounded-md border px-2 py-1.5 text-sm text-right bg-background"
+                value={amountInput}
+                onChange={(e) => setAmountInput(e.target.value)}
+                onBlur={saveAmount}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.currentTarget.blur(); } }}
                 disabled={patch.isPending}
+                placeholder="0.00"
               />
-              <span>{label}</span>
-            </label>
-          ))}
+            </div>
+          ) : (
+            <span>{rawAmount != null && Number(rawAmount) !== 0 ? `$${Number(rawAmount).toFixed(2)}` : "—"}</span>
+          )}
         </div>
 
         <div className="border-t" />
 
-        {/* Payment status toggle */}
+        {/* Billing status */}
         <div className="flex items-center justify-between text-sm">
-          <span className="text-muted-foreground">{t("appointments.billing_payment")}</span>
-          <div className="flex rounded-md border overflow-hidden text-xs font-medium">
-            <button
-              onClick={() => toggle("billing_payment_status", "not_paid")}
-              disabled={patch.isPending}
-              className={`px-3 py-1.5 transition-colors ${paymentStatus === "not_paid" ? "bg-primary text-primary-foreground" : "bg-background text-muted-foreground hover:bg-muted"}`}
-            >
-              {t("appointments.billing_not_paid")}
-            </button>
-            <button
-              onClick={() => toggle("billing_payment_status", "paid")}
-              disabled={patch.isPending}
-              className={`px-3 py-1.5 transition-colors ${paymentStatus === "paid" ? "bg-green-600 text-white" : "bg-background text-muted-foreground hover:bg-muted"}`}
-            >
-              {t("appointments.billing_paid")}
-            </button>
-          </div>
-        </div>
-
-        {/* Approval status toggle */}
-        <div className="flex items-center justify-between text-sm">
-          <span className="text-muted-foreground">{t("appointments.billing_approval")}</span>
-          <div className="flex rounded-md border overflow-hidden text-xs font-medium">
-            <button
-              onClick={() => toggle("billing_approval_status", "pending_approval")}
-              disabled={patch.isPending}
-              className={`px-3 py-1.5 transition-colors ${approvalStatus === "pending_approval" ? "bg-primary text-primary-foreground" : "bg-background text-muted-foreground hover:bg-muted"}`}
-            >
-              {t("appointments.billing_pending_approval")}
-            </button>
-            <button
-              onClick={() => {
-                if (!b.po_number) {
-                  toast({ title: t("appointments.po_number_required"), variant: "destructive" });
-                  onPoRequired();
-                  return;
-                }
-                toggle("billing_approval_status", "approved");
-              }}
-              disabled={patch.isPending}
-              className={`px-3 py-1.5 transition-colors ${approvalStatus === "approved" ? "bg-green-600 text-white" : "bg-background text-muted-foreground hover:bg-muted"}`}
-            >
-              {t("appointments.billing_approved")}
-            </button>
-          </div>
+          <span className="text-muted-foreground">{t("appointments.billing_status")}</span>
+          {editing ? (
+            <div ref={statusRef} className="relative w-48">
+              <button
+                type="button"
+                onClick={() => { setStatusOpen(!statusOpen); setStatusSearch(""); }}
+                disabled={patch.isPending}
+                className={`w-full rounded-md border px-3 py-1.5 text-sm text-left bg-background hover:bg-muted transition-colors ${
+                  currentStatus === "Paid" ? "border-green-500 text-green-700 font-medium" :
+                  currentStatus === "Lost" ? "border-red-300 text-red-700 font-medium" :
+                  ""
+                }`}
+              >
+                {currentStatus || <span className="text-muted-foreground">{t("common.select")}</span>}
+              </button>
+              {statusOpen && (
+                <div className="absolute z-50 right-0 mt-1 w-full rounded-md border bg-popover shadow-md">
+                  <input
+                    type="text"
+                    value={statusSearch}
+                    onChange={(e) => setStatusSearch(e.target.value)}
+                    placeholder={t("common.search")}
+                    className="w-full border-b px-3 py-2 text-sm bg-background outline-none"
+                    autoFocus
+                  />
+                  <ul className="max-h-52 overflow-y-auto">
+                    {filteredStatuses.map((s) => (
+                      <li
+                        key={s}
+                        onMouseDown={(e) => { e.preventDefault(); selectStatus(s); }}
+                        className={`cursor-pointer px-3 py-2 text-sm ${
+                          s === currentStatus ? "bg-accent text-accent-foreground font-medium" : "hover:bg-muted"
+                        }`}
+                      >
+                        {s}
+                      </li>
+                    ))}
+                    {filteredStatuses.length === 0 && (
+                      <li className="px-3 py-2 text-sm text-muted-foreground">{t("common.no_results")}</li>
+                    )}
+                  </ul>
+                </div>
+              )}
+            </div>
+          ) : (
+            <span className={statusColorClass}>{currentStatus || "—"}</span>
+          )}
         </div>
       </CardContent>
     </Card>
   );
 }
 
-function LocationCard({ clinic, physician }: { clinic: Record<string, unknown>; physician: string | null }) {
-  const { t } = useTranslation();
+function AppointmentCard({
+  clinic,
+  appointment: a,
+  editing,
+  form,
+  set,
+  showLanguage,
+  clinicOptions,
+  providerOptions,
+  tz,
+  navigate,
+  t,
+}: {
+  clinic: Record<string, unknown>;
+  appointment: Record<string, unknown>;
+  editing: boolean;
+  form: FormState;
+  set: <K extends keyof FormState>(key: K, value: FormState[K]) => void;
+  showLanguage: boolean;
+  clinicOptions: Array<{ value: string; label: string }>;
+  providerOptions: Array<{ value: string; label: string }>;
+  tz: string;
+  navigate: (path: string) => void;
+  t: (key: string, opts?: Record<string, unknown>) => string;
+}) {
   const address = clinic?.address as string | null;
   const parking = clinic?.parking as string | null;
   const clinicName = clinic?.name as string;
@@ -1198,41 +1299,143 @@ function LocationCard({ clinic, physician }: { clinic: Record<string, unknown>; 
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between pb-2 pt-4 px-4">
-        <CardTitle>{t("appointments.location")}</CardTitle>
+        <CardTitle>{t("appointments.appointment")}</CardTitle>
         {mapsUrl && (
           <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-foreground">
             <ExternalLink className="h-4 w-4" />
           </a>
         )}
       </CardHeader>
-      <CardContent className="space-y-2 px-4 pb-4">
+      <CardContent className="px-4 pb-4 space-y-4">
+        {/* Map — full width at top */}
         {embedUrl ? (
           <div className="overflow-hidden rounded-md border">
-            <iframe src={embedUrl} width="100%" height="130" style={{ border: 0 }} loading="lazy" referrerPolicy="no-referrer-when-downgrade" title={clinicName} />
+            <iframe src={embedUrl} width="100%" height="160" style={{ border: 0 }} loading="lazy" referrerPolicy="no-referrer-when-downgrade" title={clinicName} />
           </div>
         ) : (
           <div className="flex h-16 items-center justify-center rounded-md border bg-muted text-xs text-muted-foreground">
             {t("appointments.no_address")}
           </div>
         )}
-        <div className="space-y-1 text-sm">
-          {physician && <p className="font-semibold">{physician}</p>}
-          <p className="font-semibold">{clinicName}</p>
-          {address && (
-            <div className="flex gap-1.5 text-muted-foreground">
-              <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              <span className="leading-snug">
-                {formatUSAddress(address).map((line, i) => (
-                  <span key={i} className="block">{line}</span>
-                ))}
-              </span>
-            </div>
+
+        {/* Two columns below the map */}
+        <div className="flex gap-6 text-sm">
+          {/* Left: scheduling fields */}
+          <div className="flex-1 space-y-3">
+            {/* Date/Time */}
+            {editing ? (
+              <InlineRow label={t("appointments.date_time")} wide>
+                <DateTimePicker value={form.date_time} onChange={(v) => set("date_time", v)} />
+              </InlineRow>
+            ) : (
+              <Field label={t("appointments.date_time")} value={formatInTz(a.date_time as string, { dateStyle: "medium", timeStyle: "short" }, tz)} />
+            )}
+
+            {/* Duration */}
+            {editing ? (
+              <InlineRow label={t("appointments.duration")}>
+                <DurationInput value={form.duration_minutes} onChange={(mins) => set("duration_minutes", mins)} className="h-7 text-sm" />
+              </InlineRow>
+            ) : (
+              <Field label={t("appointments.duration")} value={formatDuration(a.duration_minutes as number)} />
+            )}
+
+            {/* Appointment Type */}
+            {editing ? (
+              <InlineRow label={t("appointments.appointment_type")}>
+                <select
+                  className="w-full rounded-md border border-input bg-background px-2 py-1 text-sm"
+                  value={form.appointment_type ?? ""}
+                  onChange={(e) => set("appointment_type", (e.target.value || null) as FormState["appointment_type"])}
+                >
+                  <option value="">{t("common.select")}</option>
+                  <option value="in_person">{t("appointments.appointment_type_in_person")}</option>
+                  <option value="telemed">{t("appointments.appointment_type_telemed")}</option>
+                  <option value="qme">{t("appointments.appointment_type_qme")}</option>
+                  <option value="pt">{t("appointments.appointment_type_pt")}</option>
+                </select>
+              </InlineRow>
+            ) : (
+              <Field label={t("appointments.appointment_type")} value={a.appointment_type ? t(`appointments.appointment_type_${a.appointment_type as string}`) : "—"} />
+            )}
+          </div>
+
+          {/* Right: clinic info */}
+          <div className="flex-1 space-y-1.5">
+            <p className="font-semibold">{clinicName}</p>
+            {address && (
+              <div className="flex gap-1.5 text-muted-foreground">
+                <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span className="leading-snug">
+                  {formatUSAddress(address).map((line, i) => (
+                    <span key={i} className="block">{line}</span>
+                  ))}
+                </span>
+              </div>
+            )}
+            {(clinic?.phone as string) && (
+              <div className="text-muted-foreground">
+                <PhoneLink phone={clinic.phone as string} />
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="border-t" />
+
+        {/* Additional appointment fields */}
+        <div className="text-sm space-y-3">
+          {/* Language */}
+          {showLanguage && (
+            editing ? (
+              <div className="space-y-1.5">
+                <span className="text-muted-foreground">{t("appointments.language")}</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {LANGUAGES.map((lang) => (
+                    <button key={lang} type="button" onClick={() => set("language", lang)}
+                      className={`rounded-full border px-3 py-0.5 text-xs transition-colors ${form.language === lang ? "border-primary bg-primary text-primary-foreground" : "border-input hover:bg-accent"}`}>
+                      {lang}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <Field label={t("appointments.language")} value={a.language as string} />
+            )
           )}
-          {parking && (
+
+          {/* Clinic (edit mode) */}
+          {editing && (
+            <InlineRow label={t("appointments.clinic")}>
+              <AutocompleteInput options={clinicOptions} value={form.clinic_id} onChange={(v) => { set("clinic_id", v); set("referring_physician", ""); }} placeholder={t("common.search")} />
+            </InlineRow>
+          )}
+
+          {/* Parking */}
+          {!editing && parking && (
             <div className="flex items-center gap-1.5 text-muted-foreground">
               <ParkingCircle className="h-3.5 w-3.5 shrink-0" />
               <p>{parking}</p>
             </div>
+          )}
+
+          {/* Provider */}
+          {editing ? (
+            <InlineRow label={t("appointments.provider")}>
+              <AutocompleteInput options={providerOptions} value={form.referring_physician} onChange={(v) => set("referring_physician", v)} placeholder={t("common.search")} freeText />
+            </InlineRow>
+          ) : (
+            <Field label={t("appointments.provider")} value={(a.referring_physician as string) || "—"} />
+          )}
+
+          {/* Clinic / Patient Confirmed toggle */}
+          {!editing && (
+            <ClinicConfirmedToggle appointmentId={a.id as string} confirmed={a.clinic_confirmed as boolean ?? false} label={t("appointments.clinic_confirmed")} />
+          )}
+
+          {/* Needs Update toggle */}
+          {!editing && (
+            <NeedsUpdateButton appointmentId={a.id as string} needsUpdate={a.needs_update as boolean ?? false} />
           )}
         </div>
       </CardContent>

@@ -24,6 +24,7 @@ const patientInclude = {
 export async function listPatients(query: PatientListQuery, organizationId: string, prisma: PrismaClient) {
   const where = {
     organization_id: organizationId,
+    ...(query.include_inactive ? {} : { is_active: true }),
     ...(query.search ? {
       OR: [
         { name: { contains: query.search, mode: "insensitive" as const } },
@@ -91,6 +92,7 @@ export async function updatePatient(id: string, body: UpdatePatientBody, organiz
       ...(body.email !== undefined ? { email: body.email } : {}),
       ...(body.preferred_language !== undefined ? { preferred_language: body.preferred_language } : {}),
       ...(body.notes !== undefined ? { notes: body.notes } : {}),
+      ...(body.is_active !== undefined ? { is_active: body.is_active } : {}),
     },
     include: patientInclude,
   });

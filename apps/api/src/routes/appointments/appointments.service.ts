@@ -19,7 +19,7 @@ import { addMinutes, diffMinutes } from "@dorada/utils";
 import { writeActivityLog } from "../../lib/activityLog.js";
 import { normalizeFileRef, resolveFileUrl, AVATAR_URL_TTL } from "../../integrations/r2.js";
 import { distanceMiles } from "../../lib/geo.js";
-import { sendExpoPushNotifications } from "../../lib/push.js";
+import { sendExpoPushNotifications, sendWebPushNotification } from "../../lib/push.js";
 
 async function logActivity(
   appointmentId: string,
@@ -102,12 +102,7 @@ export async function listAppointments(query: AppointmentListQuery, organization
     ...(query.type_id ? { type_id: query.type_id } : {}),
     ...((query.date_from || query.date_to) ? { date_time: dateFilter } : {}),
     ...(query.cursor ? { id: { gt: query.cursor } } : {}),
-    ...(query.billing_billed !== undefined ? { billing_billed: query.billing_billed } : {}),
-    ...(query.billing_invoiced !== undefined ? { billing_invoiced: query.billing_invoiced } : {}),
-    ...(query.billing_retro !== undefined ? { billing_retro: query.billing_retro } : {}),
-    ...(query.billing_payment_under_claim !== undefined ? { billing_payment_under_claim: query.billing_payment_under_claim } : {}),
-    ...(query.billing_payment_status ? { billing_payment_status: query.billing_payment_status } : {}),
-    ...(query.billing_approval_status ? { billing_approval_status: query.billing_approval_status } : {}),
+    ...(query.billing_status ? { billing_status: query.billing_status.includes(",") ? { in: query.billing_status.split(",") } : query.billing_status } : {}),
     ...(query.clinic_confirmed !== undefined ? { clinic_confirmed: query.clinic_confirmed } : {}),
   };
 
@@ -121,7 +116,7 @@ export async function listAppointments(query: AppointmentListQuery, organization
       clinic: { select: { id: true, name: true } },
       agency: { select: { id: true, name: true } },
       patient: { select: { id: true, name: true } },
-      offers: { where: { status: "pending" }, select: { interpreter: { select: { id: true, name: true } } } },
+      offers: { where: { status: "pending" }, select: { message: true, interpreter: { select: { id: true, name: true } } } },
       invoice: { select: { id: true, status: true, billable_minutes: true } },
     },
   });
@@ -147,7 +142,8 @@ export async function getAppointment(id: string, organizationId: string, prisma:
     where: { id },
     include: {
       type: true,
-      interpreter: { select: { id: true, name: true } },
+      interpreter: { select: { id: true, name: true, certificate_number: true, pay_rate: true } },
+      interpreter_b: { select: { id: true, name: true, certificate_number: true, pay_rate: true } },
       clinic: { select: { id: true, name: true, address: true, parking: true, phone: true } },
       agency: { select: { id: true, name: true } },
       patient: { select: { id: true, name: true, date_of_birth: true } },
@@ -228,6 +224,7 @@ export async function createAppointment(
       type_id: body.type_id,
       language: body.language,
       interpreter_type_required: body.interpreter_type_required,
+      appointment_type: body.appointment_type ?? null,
       clinic_id: body.clinic_id,
       agency_id: body.agency_id,
       patient_id: body.patient_id,
@@ -237,6 +234,7 @@ export async function createAppointment(
       pre_auth_mileage: body.pre_auth_mileage,
       po_number: body.po_number ?? null,
       billing_interpreter: body.billing_interpreter ?? null,
+      interpreter_b_id: body.interpreter_b_id ?? null,
       status: "unassigned",
       source: "manual",
     },
@@ -250,6 +248,82 @@ export async function createAppointment(
   });
   await logActivity(appt.id, organizationId, "created", actor.name, actor.id, null, prisma, appt.patient?.name, appt.po_number);
   return appt;
+}
+
+async function handleReofferOnChange(
+  oldAppt: { id: string; date_time: Date; clinic_id: string | null; interpreter_id: string | null; status: string; po_number: string | null },
+  body: UpdateAppointmentBody,
+  appointmentId: string,
+  organizationId: string,
+  actor: { id: string; name: string },
+  prisma: PrismaClient,
+): Promise<string | null> {
+  if (!oldAppt.interpreter_id) return null;
+  if (oldAppt.status !== "accepted" && oldAppt.status !== "in_progress") return null;
+
+  const dateTimeChanged = body.date_time !== undefined && new Date(body.date_time).toISOString() !== oldAppt.date_time.toISOString();
+  const clinicChanged = body.clinic_id !== undefined && body.clinic_id !== oldAppt.clinic_id;
+  if (!dateTimeChanged && !clinicChanged) return null;
+
+  const interpreterId = oldAppt.interpreter_id;
+
+  // Unassign interpreter and set status to pending_offer
+  await prisma.appointment.update({
+    where: { id: appointmentId },
+    data: { interpreter_id: null, status: "pending_offer" },
+  });
+
+  // Remove any existing offer for this interpreter (unique constraint)
+  await prisma.appointmentOffer.deleteMany({
+    where: { appointment_id: appointmentId, interpreter_id: interpreterId },
+  });
+
+  // Create a new offer with the "Appointment Time Changed" message
+  const settings = await prisma.systemSettings.findUnique({
+    where: { organization_id: organizationId },
+    select: { offer_expiry_default_minutes: true },
+  });
+  const expiryMinutes = settings?.offer_expiry_default_minutes ?? 60;
+  const expiresAt = new Date(Date.now() + expiryMinutes * 60_000);
+
+  await prisma.appointmentOffer.create({
+    data: {
+      appointment_id: appointmentId,
+      interpreter_id: interpreterId,
+      status: "pending",
+      expires_at: expiresAt,
+      message: "Appointment Time Changed",
+    },
+  });
+
+  await logActivity(appointmentId, organizationId, "re_offer_sent", actor.name, actor.id, `Re-offered due to schedule change`, prisma, null, oldAppt.po_number);
+
+  // Send push notifications
+  const interpreter = await prisma.interpreter.findUnique({
+    where: { id: interpreterId },
+    select: { fcm_token: true, web_push_subscription: true },
+  });
+
+  if (interpreter?.fcm_token?.startsWith("ExponentPushToken")) {
+    void sendExpoPushNotifications([{
+      to: interpreter.fcm_token,
+      title: "Appointment Time Changed",
+      body: "An appointment you were assigned to has been updated. Please review and confirm.",
+      data: { appointmentId, type: "offer" },
+      sound: "default" as const,
+      priority: "high" as const,
+    }]);
+  }
+
+  if (interpreter?.web_push_subscription) {
+    void sendWebPushNotification(interpreter.web_push_subscription, {
+      title: "Appointment Time Changed",
+      body: "An appointment you were assigned to has been updated. Please review and confirm.",
+      data: { type: "offer", appointmentId },
+    });
+  }
+
+  return interpreterId;
 }
 
 export async function updateAppointment(
@@ -272,6 +346,7 @@ export async function updateAppointment(
       ...(body.type_id ? { type_id: body.type_id } : {}),
       ...(body.language ? { language: body.language } : {}),
       ...(body.interpreter_type_required ? { interpreter_type_required: body.interpreter_type_required } : {}),
+      ...(body.appointment_type !== undefined ? { appointment_type: body.appointment_type ?? null } : {}),
       ...(body.clinic_id ? { clinic_id: body.clinic_id } : {}),
       ...(body.agency_id ? { agency_id: body.agency_id } : {}),
       ...(body.patient_id ? { patient_id: body.patient_id } : {}),
@@ -279,6 +354,7 @@ export async function updateAppointment(
       ...(body.department !== undefined ? { department: body.department } : {}),
       ...(body.po_number !== undefined ? { po_number: body.po_number || null } : {}),
       ...(body.billing_interpreter !== undefined ? { billing_interpreter: body.billing_interpreter || null } : {}),
+      ...(body.interpreter_b_id !== undefined ? { interpreter_b_id: body.interpreter_b_id || null } : {}),
       ...(body.pre_auth_amount !== undefined ? { pre_auth_amount: body.pre_auth_amount } : {}),
       ...(body.pre_auth_mileage !== undefined ? { pre_auth_mileage: body.pre_auth_mileage } : {}),
       ...(body.status ? { status: body.status } : {}),
@@ -293,9 +369,10 @@ export async function updateAppointment(
   });
   const FIELD_LABELS: Record<string, string> = {
     duration_minutes: "Duration",
-    type_id: "Appointment Type",
+    type_id: "Interpreter Type",
     language: "Language",
     interpreter_type_required: "Interpreter Type",
+    appointment_type: "Appointment Type",
     clinic_id: "Clinic",
     agency_id: "Insurance Agency",
     patient_id: "Patient",
@@ -305,6 +382,7 @@ export async function updateAppointment(
     pre_auth_mileage: "Pre-Auth Mileage",
     po_number: "PO Number",
     billing_interpreter: "Billing Interpreter",
+    interpreter_b_id: "Interpreter B",
   };
 
   if (body.status && body.status !== appt!.status) {
@@ -330,9 +408,14 @@ export async function updateAppointment(
     if (body.pre_auth_mileage !== undefined && body.pre_auth_mileage !== appt!.pre_auth_mileage) changed.push(FIELD_LABELS.pre_auth_mileage);
     if (body.po_number !== undefined && (body.po_number ?? null) !== appt!.po_number) changed.push(FIELD_LABELS.po_number);
     if (body.billing_interpreter !== undefined && (body.billing_interpreter ?? null) !== appt!.billing_interpreter) changed.push(FIELD_LABELS.billing_interpreter);
+    if (body.interpreter_b_id !== undefined && (body.interpreter_b_id ?? null) !== appt!.interpreter_b_id) changed.push(FIELD_LABELS.interpreter_b_id);
     await logActivity(id, organizationId, "updated", actor.name, actor.id, changed.length ? changed.join(", ") : null, prisma, updated.patient?.name, updated.po_number);
   }
-  return updated;
+
+  // Re-offer to assigned interpreter when date/time/clinic changes
+  const reofferedInterpreter = await handleReofferOnChange(appt!, body, id, organizationId, actor, prisma);
+
+  return { ...updated, _reoffered_interpreter_id: reofferedInterpreter };
 }
 
 export async function patchClockTimes(
@@ -386,7 +469,13 @@ export async function patchClockTimes(
 }
 
 export async function cancelAppointment(id: string, organizationId: string, actor: { id: string; name: string }, prisma: PrismaClient) {
-  const appt = await prisma.appointment.findUnique({ where: { id }, include: { patient: { select: { name: true } } } });
+  const appt = await prisma.appointment.findUnique({
+    where: { id },
+    include: {
+      patient: { select: { name: true } },
+      clinic: { select: { name: true } },
+    },
+  });
   ensureTenant(appt, organizationId, "APPOINTMENT_NOT_FOUND");
   assertValidTransition(appt!.status, "cancelled");
 
@@ -398,6 +487,47 @@ export async function cancelAppointment(id: string, organizationId: string, acto
     }),
   ]);
   await logActivity(id, organizationId, "cancelled", actor.name, actor.id, null, prisma, appt!.patient?.name ?? null, appt!.po_number);
+
+  // Notify assigned interpreter about the cancellation
+  if (appt!.interpreter_id) {
+    const interpreter = await prisma.interpreter.findUnique({
+      where: { id: appt!.interpreter_id },
+      select: { fcm_token: true, web_push_subscription: true },
+    });
+    const apptDate = new Date(appt!.date_time).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+    const clinicName = appt!.clinic?.name ?? "";
+    const bodyText = `Your appointment on ${apptDate}${clinicName ? ` at ${clinicName}` : ""} has been cancelled.`;
+
+    if (interpreter?.fcm_token?.startsWith("ExponentPushToken")) {
+      void sendExpoPushNotifications([{
+        to: interpreter.fcm_token,
+        title: "Appointment Cancelled",
+        body: bodyText,
+        data: { appointmentId: id, type: "cancellation" },
+        sound: "default" as const,
+        priority: "high" as const,
+      }]);
+    }
+    if (interpreter?.web_push_subscription) {
+      void sendWebPushNotification(interpreter.web_push_subscription, {
+        title: "Appointment Cancelled",
+        body: bodyText,
+        data: { type: "cancellation", appointmentId: id },
+      });
+    }
+  }
+}
+
+export async function reactivateAppointment(id: string, organizationId: string, actor: { id: string; name: string }, prisma: PrismaClient) {
+  const appt = await prisma.appointment.findUnique({ where: { id }, include: { patient: { select: { name: true } } } });
+  ensureTenant(appt, organizationId, "APPOINTMENT_NOT_FOUND");
+  assertValidTransition(appt!.status, "unassigned");
+
+  await prisma.appointment.update({
+    where: { id },
+    data: { status: "unassigned", interpreter_id: null },
+  });
+  await logActivity(id, organizationId, "reactivated", actor.name, actor.id, null, prisma, appt!.patient?.name ?? null, appt!.po_number);
 }
 
 export async function unassignInterpreter(id: string, organizationId: string, actor: { id: string; name: string }, prisma: PrismaClient) {
@@ -430,14 +560,8 @@ export async function unassignInterpreter(id: string, organizationId: string, ac
 export async function patchBilling(
   id: string,
   body: {
-    billing_billed?: boolean;
-    billing_invoiced?: boolean;
-    billing_lost?: boolean;
-    billing_payment_under_claim?: boolean;
-    billing_pending_auth?: boolean;
-    billing_retro?: boolean;
-    billing_payment_status?: string;
-    billing_approval_status?: string;
+    billing_amount?: number | null;
+    billing_status?: string;
     clinic_confirmed?: boolean;
   },
   organizationId: string,
@@ -468,40 +592,19 @@ export async function patchBilling(
     );
   }
 
-  // Build a human-readable description of every billing field that changed
-  const BOOL_LABELS: Record<string, string> = {
-    billing_billed:               "Billed",
-    billing_invoiced:             "Invoiced",
-    billing_lost:                 "Lost",
-    billing_payment_under_claim:  "Payment Under Claim",
-    billing_pending_auth:         "Pending Auth",
-    billing_retro:                "Retro",
-  };
-  const STATUS_LABELS: Record<string, string> = {
-    billing_payment_status:  "Payment",
-    billing_approval_status: "Approval",
-  };
-  const STATUS_VALUES: Record<string, Record<string, string>> = {
-    billing_payment_status:  { not_paid: "Not Paid", paid: "Paid" },
-    billing_approval_status: { pending_approval: "Pending Approval", approved: "Approved" },
-  };
-
   const changes: string[] = [];
 
-  for (const [field, label] of Object.entries(BOOL_LABELS)) {
-    const newVal = (body as Record<string, unknown>)[field];
-    if (newVal === undefined) continue;
-    const oldVal = (appt as Record<string, unknown>)[field];
-    if (newVal !== oldVal) {
-      changes.push(`${label} ${newVal ? "checked" : "unchecked"}`);
-    }
+  if (body.billing_status !== undefined && body.billing_status !== appt!.billing_status) {
+    changes.push(`Status: ${appt!.billing_status} → ${body.billing_status}`);
   }
-  for (const [field, label] of Object.entries(STATUS_LABELS)) {
-    const newVal = (body as Record<string, unknown>)[field] as string | undefined;
-    if (newVal === undefined) continue;
-    const oldVal = (appt as Record<string, unknown>)[field] as string;
-    if (newVal !== oldVal) {
-      changes.push(`${label}: ${STATUS_VALUES[field][newVal] ?? newVal}`);
+
+  if (body.billing_amount !== undefined) {
+    const oldAmount = appt!.billing_amount != null ? Number(appt!.billing_amount) : null;
+    const newAmount = body.billing_amount;
+    if (newAmount !== oldAmount) {
+      const from = oldAmount != null ? `$${oldAmount.toFixed(2)}` : "none";
+      const to = newAmount != null ? `$${newAmount.toFixed(2)}` : "none";
+      changes.push(`Amount: ${from} → ${to}`);
     }
   }
 
@@ -520,6 +623,61 @@ export async function patchBilling(
   }
 
   return updated;
+}
+
+export async function patchPayRate(
+  id: string,
+  payRate: number | null,
+  organizationId: string,
+  actor: { id: string; name: string },
+  prisma: PrismaClient,
+) {
+  const appt = await prisma.appointment.findUnique({
+    where: { id },
+    include: { patient: { select: { name: true } } },
+  });
+  ensureTenant(appt, organizationId, "APPOINTMENT_NOT_FOUND");
+
+  const oldRate = appt!.pay_rate != null ? Number(appt!.pay_rate) : null;
+  const updated = await prisma.appointment.update({ where: { id }, data: { pay_rate: payRate } });
+
+  const from = oldRate != null ? `$${oldRate.toFixed(2)}` : "default";
+  const to = payRate != null ? `$${payRate.toFixed(2)}` : "default";
+  await logActivity(
+    id,
+    organizationId,
+    "pay_rate_override",
+    actor.name,
+    actor.id,
+    `Pay rate: ${from} → ${to}`,
+    prisma,
+    appt!.patient?.name ?? null,
+    appt!.po_number,
+  );
+
+  return { pay_rate: updated.pay_rate != null ? Number(updated.pay_rate) : null };
+}
+
+export async function toggleNeedsUpdate(
+  id: string,
+  organizationId: string,
+  actor: { id: string; name: string },
+  prisma: PrismaClient,
+) {
+  const appt = await prisma.appointment.findUnique({
+    where: { id },
+    include: { patient: { select: { name: true } } },
+  });
+  ensureTenant(appt, organizationId, "APPOINTMENT_NOT_FOUND");
+
+  const newValue = !appt!.needs_update;
+  const updated = await prisma.appointment.update({ where: { id }, data: { needs_update: newValue } });
+
+  const action = newValue ? "Update set" : "Update cleared";
+  const detail = null;
+  await logActivity(id, organizationId, action, actor.name, actor.id, detail, prisma, appt!.patient?.name ?? null, appt!.po_number);
+
+  return { needs_update: updated.needs_update };
 }
 
 export async function offerAppointment(
@@ -593,14 +751,15 @@ export async function offerAppointment(
 
   // Send push notifications to each offered interpreter
   const interpreterIds = created.map((o) => o.interpreter_id);
-  const tokens = await prisma.interpreter.findMany({
-    where: { id: { in: interpreterIds }, fcm_token: { not: null } },
-    select: { fcm_token: true },
+  const interpretersForPush = await prisma.interpreter.findMany({
+    where: { id: { in: interpreterIds } },
+    select: { fcm_token: true, web_push_subscription: true },
   });
   const apptDate = new Date(appt!.date_time).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-  const messages = tokens
-    .map((t) => t.fcm_token!)
-    .filter((token) => token.startsWith("ExponentPushToken"))
+
+  const expoMessages = interpretersForPush
+    .map((t) => t.fcm_token)
+    .filter((token): token is string => !!token && token.startsWith("ExponentPushToken"))
     .map((token) => ({
       to: token,
       title: "New Appointment Offer",
@@ -609,7 +768,18 @@ export async function offerAppointment(
       sound: "default" as const,
       priority: "high" as const,
     }));
-  await sendExpoPushNotifications(messages);
+  void sendExpoPushNotifications(expoMessages);
+
+  const webPushSubs = interpretersForPush
+    .map((t) => t.web_push_subscription)
+    .filter((sub): sub is string => !!sub);
+  for (const sub of webPushSubs) {
+    void sendWebPushNotification(sub, {
+      title: "New Appointment Offer",
+      body: `You have a new appointment offer for ${apptDate}. Tap to view details.`,
+      data: { type: "offer", appointmentId: id },
+    });
+  }
 
   return { offers: created };
 }
@@ -813,8 +983,9 @@ export async function clockOut(appointmentId: string, interpreterId: string, pri
     data: { clock_out_time: now, status: "completed", actual_duration_minutes: actualMinutes, billable_duration_minutes: billableMinutes },
   });
 
-  // Determine pay rate: appointment-level → interpreter-level → system default
+  // Determine pay rate: appointment pay_rate → pre_auth_amount → interpreter → system default
   let payRate = appt.pay_rate ? Number(appt.pay_rate) : null;
+  if (!payRate) payRate = appt.pre_auth_amount ? Number(appt.pre_auth_amount) : null;
   if (!payRate) payRate = appt.interpreter?.pay_rate ? Number(appt.interpreter.pay_rate) : null;
   if (!payRate) {
     const settings = await prisma.systemSettings.findUnique({ where: { organization_id: appt.organization_id } });
@@ -898,6 +1069,7 @@ export async function getInterpreterAppointment(appointmentId: string, interpret
       patient: { select: { id: true, name: true } },
       invoice: { select: { id: true, status: true, amount: true } },
       media: { select: { id: true, public_url: true, filename: true, mime_type: true, file_size: true, uploaded_at: true }, orderBy: { uploaded_at: "asc" } },
+      follow_up_response: { select: { id: true, has_follow_up: true, submitted_at: true } },
     },
   });
   if (!appt || appt.interpreter_id !== interpreterId) {
@@ -908,10 +1080,11 @@ export async function getInterpreterAppointment(appointmentId: string, interpret
 
 export async function getInterpreterAppointments(
   interpreterId: string,
-  query: { status?: string; date_from?: string; date_to?: string; cursor?: string; limit: number },
+  query: { status?: string; date_from?: string; date_to?: string; cursor?: string; limit: number; sort?: "asc" | "desc" },
   prisma: PrismaClient,
 ) {
   const statuses = query.status ? query.status.split(",") : undefined;
+  const sortOrder = query.sort ?? "asc";
   const items = await prisma.appointment.findMany({
     where: {
       interpreter_id: interpreterId,
@@ -926,7 +1099,7 @@ export async function getInterpreterAppointments(
         : {}),
     },
     take: query.limit + 1,
-    orderBy: { date_time: "asc" },
+    orderBy: { date_time: sortOrder },
     include: {
       type: true,
       clinic: {
@@ -950,7 +1123,11 @@ export async function getInterpreterAppointments(
 
 export async function getInterpreterOffers(interpreterId: string, prisma: PrismaClient) {
   const offers = await prisma.appointmentOffer.findMany({
-    where: { interpreter_id: interpreterId, status: "pending", expires_at: { gt: new Date() } },
+    where: {
+      interpreter_id: interpreterId,
+      status: "pending",
+      appointment: { interpreter_id: null },
+    },
     include: {
       appointment: {
         include: {
@@ -968,8 +1145,10 @@ export async function getInterpreterOffers(interpreterId: string, prisma: Prisma
       offer_id: o.id,
       id: o.appointment_id,
       expires_at: o.expires_at,
+      message: o.message,
       date_time: o.appointment.date_time,
       duration_minutes: o.appointment.duration_minutes,
+      pre_auth_amount: o.appointment.pre_auth_amount ? Number(o.appointment.pre_auth_amount) : null,
       language: o.appointment.language,
       interpreter_type_required: o.appointment.interpreter_type_required,
       clinic_name: o.appointment.clinic?.name ?? null,
@@ -1000,6 +1179,14 @@ export async function submitFollowUp(
     throw new ValidationError("MISSING_FOLLOW_UP_DATETIME", "follow_up_datetime is required");
   }
 
+  let combinedNotes = body.notes ?? "";
+  if (body.preferred_clinic_name) {
+    combinedNotes = `[Preferred clinic: ${body.preferred_clinic_name}]${combinedNotes ? `\n${combinedNotes}` : ""}`;
+  }
+  if (body.preferred_doctor_name) {
+    combinedNotes = `[Preferred doctor: ${body.preferred_doctor_name}]${combinedNotes ? `\n${combinedNotes}` : ""}`;
+  }
+
   const response = await prisma.followUpResponse.create({
     data: {
       appointment_id: appointmentId,
@@ -1008,7 +1195,7 @@ export async function submitFollowUp(
       same_physician: body.same_physician ?? null,
       same_clinic: body.same_clinic ?? null,
       follow_up_datetime: body.follow_up_datetime ?? null,
-      notes: body.notes ?? null,
+      notes: combinedNotes || null,
     },
   });
 

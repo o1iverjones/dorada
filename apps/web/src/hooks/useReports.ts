@@ -1,10 +1,10 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api.js";
 
-/** Format a YYYY-MM-DD string as "Jan 1, 2026". */
+/** Format a YYYY-MM-DD string as MM/DD/YYYY. */
 function fmtDate(d: string): string {
-  const dt = new Date(`${d}T00:00:00`);
-  return dt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  const [y, m, day] = d.split("-");
+  return `${m}/${day}/${y}`;
 }
 
 /** Build a human-readable subtitle for a report history entry. */
@@ -72,24 +72,16 @@ export function buildReportFilename(
  * Fetch a report file via the authenticated API client and trigger a browser download.
  * Works for both local dev URLs (/api/v1/reports/:id/download) and GCS signed URLs.
  */
-export async function downloadReport(downloadUrl: string, filename: string): Promise<void> {
-  // GCS signed URLs are fully-qualified and already public — fetch directly
-  // Local dev URLs start with /api/v1 and need the auth header
-  const isLocal = downloadUrl.startsWith("/");
-  let blob: Blob;
+const API_BASE = `${(import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") ?? ""}`;
 
-  if (isLocal) {
-    const token = localStorage.getItem("dorada_access_token");
-    const res = await fetch(downloadUrl, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
-    if (!res.ok) throw new Error(`Download failed: ${res.status}`);
-    blob = await res.blob();
-  } else {
-    const res = await fetch(downloadUrl);
-    if (!res.ok) throw new Error(`Download failed: ${res.status}`);
-    blob = await res.blob();
-  }
+export async function downloadReport(downloadUrl: string, filename: string): Promise<void> {
+  const token = localStorage.getItem("dorada_access_token");
+  const url = downloadUrl.startsWith("/") ? `${API_BASE}${downloadUrl}` : downloadUrl;
+  const res = await fetch(url, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!res.ok) throw new Error(`Download failed: ${res.status}`);
+  const blob = await res.blob();
 
   const objectUrl = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -99,6 +91,17 @@ export async function downloadReport(downloadUrl: string, filename: string): Pro
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(objectUrl);
+}
+
+export function usePreviewReport() {
+  return useMutation({
+    mutationFn: (body: { type: string; filters: Record<string, unknown>; page?: number; limit?: number }) =>
+      api.post<{
+        columns: Array<{ key: string; label: string }>;
+        data: Record<string, unknown>[];
+        pagination: { page: number; total: number; total_pages: number; has_more: boolean };
+      }>("/reports/preview", body),
+  });
 }
 
 export function useGenerateReport() {

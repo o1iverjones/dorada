@@ -3,7 +3,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAppointment, useUpdateAppointment } from "../../hooks/useAppointments.js";
 import { useOrgTimezone } from "../../hooks/useSettings.js";
 import { toTzDateTimeInput, fromTzDateTimeInput } from "../../lib/timezone.js";
@@ -32,12 +32,14 @@ const schema = z.object({
   type_id: z.string().min(1),
   language: z.string().min(1),
   interpreter_type_required: z.enum(["certified", "qualified"]),
+  appointment_type: z.enum(["in_person", "telemed", "qme", "pt"]).nullish(),
   clinic_id: z.string().min(1),
   agency_id: z.string().min(1),
   patient_id: z.string().min(1),
   referring_physician: z.string().optional(),
   po_number: z.string().optional(),
   billing_interpreter: z.string().optional(),
+  interpreter_b_id: z.string().optional(),
   pre_auth_amount: z.coerce.number().default(0),
   pre_auth_mileage: z.coerce.number().default(0),
 });
@@ -54,7 +56,16 @@ export function EditAppointmentPage() {
 
   const { data: clinics } = useClinics({ limit: "500" });
   const { data: agencies } = useAgencies({ limit: "500" });
-  const { data: patients } = usePatients({ limit: "500" });
+  const [debouncedPatientSearch, setDebouncedPatientSearch] = useState("");
+  const patientDebounceRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const handlePatientSearch = useCallback((text: string) => {
+    clearTimeout(patientDebounceRef.current);
+    patientDebounceRef.current = setTimeout(() => setDebouncedPatientSearch(text), 250);
+  }, []);
+  const { data: patients } = usePatients({
+    limit: "50",
+    ...(debouncedPatientSearch ? { search: debouncedPatientSearch } : {}),
+  });
   const { data: interpreters } = useInterpreters({ limit: "500" });
   const { data: settings } = useSystemSettings();
   const { data: ratesData } = useInterpreterRates();
@@ -72,8 +83,9 @@ export function EditAppointmentPage() {
   const patientOptions = ((patients?.data ?? []) as Array<{ id: string; name: string }>).map((p) => ({ value: p.id, label: p.name }));
   const providerOptions = ((clinicDoctors ?? []) as Array<{ id: string; name: string }>)
     .map((d) => ({ value: d.name, label: d.name }));
-  const interpreterOptions = ((interpreters?.data ?? []) as Array<{ id: string; name: string }>)
-    .map((i) => ({ value: i.name, label: i.name }));
+  const interpreterList = (interpreters?.data ?? []) as Array<{ id: string; name: string }>;
+  const interpreterOptions = interpreterList.map((i) => ({ value: i.name, label: i.name }));
+  const interpreterIdOptions = interpreterList.map((i) => ({ value: i.id, label: i.name }));
 
   const { register, control, handleSubmit, reset, setValue, formState: { errors, isSubmitting } } = useForm<FormData>({
     resolver: zodResolver(schema),
@@ -84,18 +96,22 @@ export function EditAppointmentPage() {
     const a = appt as Record<string, unknown>;
     const clinicId = (a.clinic as Record<string, unknown>)?.id as string;
     setSelectedClinicId(clinicId ?? "");
+    const patientName = (a.patient as Record<string, unknown>)?.name as string;
+    if (patientName) setDebouncedPatientSearch(patientName);
     reset({
       date_time: toTzDateTimeInput(a.date_time as string, tz),
       duration_minutes: a.duration_minutes as number,
       type_id: (a.type as Record<string, unknown>)?.id as string,
       language: a.language as string,
       interpreter_type_required: a.interpreter_type_required as "certified" | "qualified",
+      appointment_type: (a.appointment_type as string | null) as "in_person" | "telemed" | "qme" | "pt" | null ?? null,
       clinic_id: clinicId,
       agency_id: (a.agency as Record<string, unknown>)?.id as string,
       patient_id: (a.patient as Record<string, unknown>)?.id as string,
       referring_physician: (a.referring_physician as string) ?? "",
       po_number: (a.po_number as string) ?? "",
       billing_interpreter: (a.billing_interpreter as string) ?? "",
+      interpreter_b_id: (a.interpreter_b_id as string) ?? "",
       pre_auth_amount: a.pre_auth_amount as number,
       pre_auth_mileage: a.pre_auth_mileage as number,
     });
@@ -105,11 +121,13 @@ export function EditAppointmentPage() {
     try {
       await update.mutateAsync({
         ...data,
+        appointment_type: data.appointment_type || null,
         date_time: fromTzDateTimeInput(data.date_time, tz),
         pre_auth_mileage: Math.round(data.pre_auth_mileage),
         referring_physician: data.referring_physician || undefined,
         po_number: data.po_number || undefined,
         billing_interpreter: data.billing_interpreter || null,
+        interpreter_b_id: data.interpreter_b_id || null,
       });
       toast({ title: t("appointments.updated") });
       navigate(`/appointments/${id}`);
@@ -165,6 +183,22 @@ export function EditAppointmentPage() {
               )} />
             </div>
 
+            <FormField label={t("appointments.appointment_type")}>
+              <Controller name="appointment_type" control={control} render={({ field }) => (
+                <select
+                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  value={field.value ?? ""}
+                  onChange={(e) => field.onChange(e.target.value || null)}
+                >
+                  <option value="">{t("common.select")}</option>
+                  <option value="in_person">{t("appointments.appointment_type_in_person")}</option>
+                  <option value="telemed">{t("appointments.appointment_type_telemed")}</option>
+                  <option value="qme">{t("appointments.appointment_type_qme")}</option>
+                  <option value="pt">{t("appointments.appointment_type_pt")}</option>
+                </select>
+              )} />
+            </FormField>
+
             <div className="col-span-full space-y-2">
               <Label>{t("appointments.language")}</Label>
               {errors.language && <p className="text-sm text-destructive">{errors.language.message}</p>}
@@ -207,7 +241,7 @@ export function EditAppointmentPage() {
 
             <FormField label={t("appointments.patient")} error={errors.patient_id?.message}>
               <Controller name="patient_id" control={control} render={({ field }) => (
-                <AutocompleteInput options={patientOptions} value={field.value ?? ""} onChange={field.onChange} placeholder={t("common.search")} />
+                <AutocompleteInput options={patientOptions} value={field.value ?? ""} onChange={field.onChange} onSearchChange={handlePatientSearch} placeholder={t("common.search")} />
               )} />
             </FormField>
 
@@ -227,14 +261,13 @@ export function EditAppointmentPage() {
               <Input {...register("po_number")} placeholder="—" />
             </FormField>
 
-            <FormField label={t("appointments.billing_interpreter")} error={errors.billing_interpreter?.message}>
-              <Controller name="billing_interpreter" control={control} render={({ field }) => (
+            <FormField label={t("appointments.billing_interpreter")} error={errors.interpreter_b_id?.message}>
+              <Controller name="interpreter_b_id" control={control} render={({ field }) => (
                 <AutocompleteInput
-                  options={interpreterOptions}
+                  options={interpreterIdOptions}
                   value={field.value ?? ""}
                   onChange={field.onChange}
                   placeholder="—"
-                  freeText
                 />
               )} />
             </FormField>
