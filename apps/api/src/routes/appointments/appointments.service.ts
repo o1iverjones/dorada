@@ -673,8 +673,8 @@ export async function toggleNeedsUpdate(
   const newValue = !appt!.needs_update;
   const updated = await prisma.appointment.update({ where: { id }, data: { needs_update: newValue } });
 
-  const action = newValue ? "needs_update_set" : "needs_update_cleared";
-  const detail = newValue ? "Marked as needing update" : "Update flag cleared";
+  const action = newValue ? "Update set" : "Update cleared";
+  const detail = null;
   await logActivity(id, organizationId, action, actor.name, actor.id, detail, prisma, appt!.patient?.name ?? null, appt!.po_number);
 
   return { needs_update: updated.needs_update };
