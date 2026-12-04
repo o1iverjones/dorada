@@ -322,10 +322,13 @@ export function CalendarPage() {
         onMouseEnter={() => startTooltip(a)}
         onMouseLeave={clearTooltip}
         onMouseMove={trackMouse}
-        className={`w-full truncate rounded border px-1 py-0.5 text-left text-xs ${apptColorClass(a)}`}
+        className={`w-full truncate rounded border px-1 py-0.5 text-left text-xs flex items-center gap-0.5 ${apptColorClass(a)}`}
       >
-        {formatInTz(a.date_time as string, { hour: "2-digit", minute: "2-digit" }, tz)}{" "}
-        {(a.patient as Record<string, unknown>)?.name as string ?? "—"}
+        <span className="truncate">
+          {formatInTz(a.date_time as string, { hour: "2-digit", minute: "2-digit" }, tz)}{" "}
+          {(a.patient as Record<string, unknown>)?.name as string ?? "—"}
+        </span>
+        {a.needs_update && <span className="ml-auto shrink-0" title="Needs update">🔴</span>}
       </button>
     );
   }
@@ -356,9 +359,12 @@ export function CalendarPage() {
         {clinicName && <p className="text-xs leading-tight truncate opacity-75">{clinicName}</p>}
         {agencyName && <p className="text-xs leading-tight truncate opacity-75">{agencyName}</p>}
         {physician && <p className="text-xs leading-tight truncate opacity-75">{physician}</p>}
-        <p className="text-xs leading-tight truncate opacity-75 italic">
-          {interpreterLabel(a)}
-        </p>
+        <div className="flex items-center justify-between">
+          <p className="text-xs leading-tight truncate opacity-75 italic">
+            {interpreterLabel(a)}
+          </p>
+          {a.needs_update && <span className="shrink-0 text-xs" title="Needs update">🔴</span>}
+        </div>
       </button>
     );
   }
@@ -405,6 +411,9 @@ export function CalendarPage() {
           {agencyName && <DayRow label={t("appointments.agency")} value={agencyName} bold />}
           {physician && <DayRow label={t("appointments.provider")} value={physician} />}
         </div>
+        {a.needs_update && (
+          <div className="mt-1 text-right" title="Needs update">🔴</div>
+        )}
       </button>
     );
   }

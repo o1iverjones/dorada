@@ -515,6 +515,7 @@ model Appointment {
   shift_notes                String?
   billing_amount             Decimal?  @db.Decimal(10, 2)
   billing_status             String    @default("")
+  needs_update               Boolean   @default(false)
   created_at                 DateTime  @default(now())
   updated_at                 DateTime  @updatedAt
 

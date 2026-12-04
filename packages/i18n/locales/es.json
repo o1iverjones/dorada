@@ -423,6 +423,8 @@
     "cert_number": "Número de certificado",
     "pay_rate_override": "modificar",
     "pay_rate_clear": "quitar modificación",
+    "needs_update": "Actualización pendiente",
+    "update_btn": "Actualizar",
     "interpreter": "Intérprete",
     "clinic": "Clínica",
     "clinic_phone": "Teléfono de la clínica",

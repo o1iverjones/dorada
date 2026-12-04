@@ -423,6 +423,8 @@
     "cert_number": "Cert number",
     "pay_rate_override": "override",
     "pay_rate_clear": "clear override",
+    "needs_update": "Pending Update",
+    "update_btn": "Update",
     "interpreter": "Interpreter",
     "clinic": "Clinic",
     "clinic_phone": "Clinic phone",

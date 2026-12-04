@@ -658,6 +658,28 @@ export async function patchPayRate(
   return { pay_rate: updated.pay_rate != null ? Number(updated.pay_rate) : null };
 }
 
+export async function toggleNeedsUpdate(
+  id: string,
+  organizationId: string,
+  actor: { id: string; name: string },
+  prisma: PrismaClient,
+) {
+  const appt = await prisma.appointment.findUnique({
+    where: { id },
+    include: { patient: { select: { name: true } } },
+  });
+  ensureTenant(appt, organizationId, "APPOINTMENT_NOT_FOUND");
+
+  const newValue = !appt!.needs_update;
+  const updated = await prisma.appointment.update({ where: { id }, data: { needs_update: newValue } });
+
+  const action = newValue ? "needs_update_set" : "needs_update_cleared";
+  const detail = newValue ? "Marked as needing update" : "Update flag cleared";
+  await logActivity(id, organizationId, action, actor.name, actor.id, detail, prisma, appt!.patient?.name ?? null, appt!.po_number);
+
+  return { needs_update: updated.needs_update };
+}
+
 export async function offerAppointment(
   id: string,
   body: OfferAppointmentBody,

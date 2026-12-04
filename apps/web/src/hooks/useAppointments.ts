@@ -222,3 +222,16 @@ export function usePatchPayRate(id: string) {
     },
   });
 }
+
+export function useToggleNeedsUpdate(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.patch(`/appointments/${id}/needs-update`, {}),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["appointments", id] });
+      qc.invalidateQueries({ queryKey: ["appointments"] });
+      qc.invalidateQueries({ queryKey: ["appointments", id, "activity"] });
+      qc.invalidateQueries({ queryKey: ["activity-log"] });
+    },
+  });
+}

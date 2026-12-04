@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { getSocket } from "../../lib/socket.js";
-import { useAppointment, useCancelAppointment, useReactivateAppointment, useOfferAppointment, useUpdateAppointment, useAppointmentActivity, useAppointmentNotes, useAddAppointmentNote, useUploadAppointmentNoteImage, usePatchClockTimes, useAppointmentMedia, useManualConfirm, useUnassignInterpreter, usePatchBilling, usePatchPayRate, useDeleteOffer, type BillingFields } from "../../hooks/useAppointments.js";
+import { useAppointment, useCancelAppointment, useReactivateAppointment, useOfferAppointment, useUpdateAppointment, useAppointmentActivity, useAppointmentNotes, useAddAppointmentNote, useUploadAppointmentNoteImage, usePatchClockTimes, useAppointmentMedia, useManualConfirm, useUnassignInterpreter, usePatchBilling, usePatchPayRate, useToggleNeedsUpdate, useDeleteOffer, type BillingFields } from "../../hooks/useAppointments.js";
 import { useInterpreters } from "../../hooks/useInterpreters.js";
 import { useClinic, useClinics, useClinicDoctors } from "../../hooks/useClinics.js";
 import { useAgencies } from "../../hooks/useAgencies.js";
@@ -79,6 +79,28 @@ function ClinicConfirmedToggle({ appointmentId, confirmed, label }: { appointmen
   );
 }
 
+function NeedsUpdateButton({ appointmentId, needsUpdate }: { appointmentId: string; needsUpdate: boolean }) {
+  const { t } = useTranslation();
+  const toggle = useToggleNeedsUpdate(appointmentId);
+  return (
+    <div className="flex items-center justify-between text-sm">
+      <span className="text-muted-foreground">{t("appointments.needs_update")}</span>
+      <button
+        type="button"
+        onClick={() => toggle.mutate()}
+        disabled={toggle.isPending}
+        className={`px-4 py-1.5 rounded-md text-xs font-medium border transition-colors ${
+          needsUpdate
+            ? "bg-red-100 border-red-300 text-red-700 hover:bg-red-200"
+            : "bg-muted border-input text-muted-foreground hover:bg-accent"
+        }`}
+      >
+        {t("appointments.update_btn")}
+      </button>
+    </div>
+  );
+}
+
 export function AppointmentDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { t } = useTranslation();
@@ -132,6 +154,7 @@ export function AppointmentDetailPage() {
   const unassign = useUnassignInterpreter(id!);
   const patchPayRate = usePatchPayRate(id!);
   const deleteOffer = useDeleteOffer(id!);
+  const toggleNeedsUpdate = useToggleNeedsUpdate(id!);
 
   // Lookup data for edit mode
   const { data: clinicsData } = useClinics({ limit: "500" });
@@ -1408,6 +1431,11 @@ function AppointmentCard({
           {/* Clinic / Patient Confirmed toggle */}
           {!editing && (
             <ClinicConfirmedToggle appointmentId={a.id as string} confirmed={a.clinic_confirmed as boolean ?? false} label={t("appointments.clinic_confirmed")} />
+          )}
+
+          {/* Needs Update toggle */}
+          {!editing && (
+            <NeedsUpdateButton appointmentId={a.id as string} needsUpdate={a.needs_update as boolean ?? false} />
           )}
         </div>
       </CardContent>

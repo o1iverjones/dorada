@@ -53,6 +53,7 @@ import {
   unassignInterpreter,
   patchBilling,
   patchPayRate,
+  toggleNeedsUpdate,
   deleteOffer,
 } from "./appointments.service.js";
 
@@ -220,6 +221,16 @@ export default async function appointmentRoutes(fastify: FastifyInstance) {
     const body = z.object({ pay_rate: z.number().min(0).nullable() }).parse(req.body);
     const result = await patchPayRate(id, body.pay_rate, payload.organization_id, actor, fastify.prisma);
     fastify.io.to(`notify:${payload.organization_id}`).emit("appointment:updated", { appointmentId: id, event: "pay_rate_updated" });
+    return reply.send(result);
+  });
+
+  // PATCH /appointments/:id/needs-update
+  fastify.patch("/:id/needs-update", { preHandler: [authenticateAdmin, requirePermission("manage_appointments")] }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const payload = req.user as JwtPayload;
+    const actor = await resolveActor(payload, fastify);
+    const result = await toggleNeedsUpdate(id, payload.organization_id, actor, fastify.prisma);
+    fastify.io.to(`notify:${payload.organization_id}`).emit("appointment:updated", { appointmentId: id, event: "needs_update_toggled" });
     return reply.send(result);
   });
 
