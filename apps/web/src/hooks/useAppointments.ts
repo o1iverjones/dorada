@@ -211,3 +211,14 @@ export function usePatchBilling(id: string) {
     },
   });
 }
+
+export function usePatchPayRate(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payRate: number | null) => api.patch(`/appointments/${id}/pay-rate`, { pay_rate: payRate }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["appointments", id] });
+      qc.invalidateQueries({ queryKey: ["activity-log"] });
+    },
+  });
+}

@@ -29,6 +29,13 @@ const REPORT_INFO: Record<ReportType, { title: string; description: string }> = 
 };
 
 const MONEY_COLS = new Set(["amount", "actual_amount", "pre_auth_amount", "rate_per_hour"]);
+const DATE_COLS = new Set(["date"]);
+
+function fmtDateCell(val: unknown): string {
+  const s = String(val ?? "");
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[2]}/${m[3]}/${m[1]}` : s;
+}
 
 export function ReportsPage() {
   const { t } = useTranslation();
@@ -41,6 +48,8 @@ export function ReportsPage() {
   const [pendingJobId, setPendingJobId] = useState<string | null>(null);
   const [previewPage, setPreviewPage] = useState(1);
   const [historyPage, setHistoryPage] = useState(1);
+  const [interpSearch, setInterpSearch] = useState("");
+  const [agencySearch, setAgencySearch] = useState("");
 
   const generate = useGenerateReport();
   const preview = usePreviewReport();
@@ -133,21 +142,32 @@ export function ReportsPage() {
             </div>
 
             {(selectedType === "interpreter_compensation" || selectedType === "interpreter_performance") && (() => {
-              const allIds = ((interpreters?.data ?? []) as Array<{ id: string; name: string }>).map((i) => i.id);
+              const allInterps = (interpreters?.data ?? []) as Array<{ id: string; name: string }>;
+              const q = interpSearch.trim().toLowerCase();
+              const filtered = q ? allInterps.filter((i) => i.name.toLowerCase().includes(q)) : allInterps;
+              const allIds = allInterps.map((i) => i.id);
               const allSelected = allIds.length > 0 && allIds.every((id) => interpreterIds.includes(id));
               return (
                 <div className="space-y-1">
                   <Label>{t("reports.select_interpreters")}</Label>
+                  <Input
+                    placeholder={t("common.search")}
+                    value={interpSearch}
+                    onChange={(e) => setInterpSearch(e.target.value)}
+                    className="mb-1"
+                  />
                   <div className="max-h-32 overflow-y-auto space-y-1 rounded-md border p-2">
-                    <label className="flex items-center gap-2 cursor-pointer text-sm font-medium border-b pb-1 mb-1">
-                      <input
-                        type="checkbox"
-                        checked={allSelected}
-                        onChange={() => setInterpreterIds(allSelected ? [] : allIds)}
-                      />
-                      Select all
-                    </label>
-                    {((interpreters?.data ?? []) as Array<{ id: string; name: string }>).map((i) => (
+                    {!q && (
+                      <label className="flex items-center gap-2 cursor-pointer text-sm font-medium border-b pb-1 mb-1">
+                        <input
+                          type="checkbox"
+                          checked={allSelected}
+                          onChange={() => setInterpreterIds(allSelected ? [] : allIds)}
+                        />
+                        Select all
+                      </label>
+                    )}
+                    {filtered.map((i) => (
                       <label key={i.id} className="flex items-center gap-2 cursor-pointer text-sm">
                         <input
                           type="checkbox"
@@ -163,21 +183,32 @@ export function ReportsPage() {
             })()}
 
             {selectedType === "agency_billing" && (() => {
-              const allIds = ((agencies?.data ?? []) as Array<{ id: string; name: string }>).map((a) => a.id);
+              const allAgencies = (agencies?.data ?? []) as Array<{ id: string; name: string }>;
+              const q = agencySearch.trim().toLowerCase();
+              const filtered = q ? allAgencies.filter((a) => a.name.toLowerCase().includes(q)) : allAgencies;
+              const allIds = allAgencies.map((a) => a.id);
               const allSelected = allIds.length > 0 && allIds.every((id) => agencyIds.includes(id));
               return (
                 <div className="space-y-1">
                   <Label>{t("reports.select_agencies")}</Label>
+                  <Input
+                    placeholder={t("common.search")}
+                    value={agencySearch}
+                    onChange={(e) => setAgencySearch(e.target.value)}
+                    className="mb-1"
+                  />
                   <div className="max-h-32 overflow-y-auto space-y-1 rounded-md border p-2">
-                    <label className="flex items-center gap-2 cursor-pointer text-sm font-medium border-b pb-1 mb-1">
-                      <input
-                        type="checkbox"
-                        checked={allSelected}
-                        onChange={() => setAgencyIds(allSelected ? [] : allIds)}
-                      />
-                      Select all
-                    </label>
-                    {((agencies?.data ?? []) as Array<{ id: string; name: string }>).map((a) => (
+                    {!q && (
+                      <label className="flex items-center gap-2 cursor-pointer text-sm font-medium border-b pb-1 mb-1">
+                        <input
+                          type="checkbox"
+                          checked={allSelected}
+                          onChange={() => setAgencyIds(allSelected ? [] : allIds)}
+                        />
+                        Select all
+                      </label>
+                    )}
+                    {filtered.map((a) => (
                       <label key={a.id} className="flex items-center gap-2 cursor-pointer text-sm">
                         <input
                           type="checkbox"
@@ -300,7 +331,7 @@ export function ReportsPage() {
                               key={col.key}
                               className={`px-4 py-2 whitespace-nowrap ${MONEY_COLS.has(col.key) ? "text-right font-mono" : ""}`}
                             >
-                              {MONEY_COLS.has(col.key) ? `$${Number(row[col.key] ?? 0).toFixed(2)}` : String(row[col.key] ?? "—")}
+                              {MONEY_COLS.has(col.key) ? `$${Number(row[col.key] ?? 0).toFixed(2)}` : DATE_COLS.has(col.key) ? fmtDateCell(row[col.key]) : String(row[col.key] ?? "—")}
                             </td>
                           ))}
                         </tr>
@@ -366,7 +397,7 @@ export function ReportsPage() {
                             <p className="font-medium truncate">{typeLabel}</p>
                             {historyLabel && <p className="text-sm truncate">{historyLabel}</p>}
                             <p className="text-muted-foreground text-xs">
-                              {new Date(j.created_at as string).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}
+                              {(() => { const d = new Date(j.created_at as string); return `${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")}/${d.getFullYear()} ${d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`; })()}
                               {" · "}
                               <span className="uppercase">{j.format as string}</span>
                             </p>

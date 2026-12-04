@@ -52,6 +52,7 @@ import {
   manualConfirmInterpreter,
   unassignInterpreter,
   patchBilling,
+  patchPayRate,
   deleteOffer,
 } from "./appointments.service.js";
 
@@ -209,6 +210,17 @@ export default async function appointmentRoutes(fastify: FastifyInstance) {
       billing_status: updated.billing_status,
       clinic_confirmed: updated.clinic_confirmed,
     }});
+  });
+
+  // PATCH /appointments/:id/pay-rate
+  fastify.patch("/:id/pay-rate", { preHandler: [authenticateAdmin, requirePermission("manage_appointments")] }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const payload = req.user as JwtPayload;
+    const actor = await resolveActor(payload, fastify);
+    const body = z.object({ pay_rate: z.number().min(0).nullable() }).parse(req.body);
+    const result = await patchPayRate(id, body.pay_rate, payload.organization_id, actor, fastify.prisma);
+    fastify.io.to(`notify:${payload.organization_id}`).emit("appointment:updated", { appointmentId: id, event: "pay_rate_updated" });
+    return reply.send(result);
   });
 
   // DELETE /appointments/:id

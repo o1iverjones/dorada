@@ -46,6 +46,7 @@ export async function listInsuranceCompanies(
   const items = await prisma.insuranceCompany.findMany({
     where: {
       organization_id: organizationId,
+      ...(query.include_inactive ? {} : { is_active: true }),
       ...(query.search ? { name: { contains: query.search, mode: "insensitive" as const } } : {}),
       ...(query.cursor ? { id: { gt: query.cursor } } : {}),
     },

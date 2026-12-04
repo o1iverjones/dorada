@@ -24,6 +24,7 @@ const patientInclude = {
 export async function listPatients(query: PatientListQuery, organizationId: string, prisma: PrismaClient) {
   const where = {
     organization_id: organizationId,
+    ...(query.include_inactive ? {} : { is_active: true }),
     ...(query.search ? {
       OR: [
         { name: { contains: query.search, mode: "insensitive" as const } },

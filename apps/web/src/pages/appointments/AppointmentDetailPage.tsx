@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { getSocket } from "../../lib/socket.js";
-import { useAppointment, useCancelAppointment, useReactivateAppointment, useOfferAppointment, useUpdateAppointment, useAppointmentActivity, useAppointmentNotes, useAddAppointmentNote, useUploadAppointmentNoteImage, usePatchClockTimes, useAppointmentMedia, useManualConfirm, useUnassignInterpreter, usePatchBilling, useDeleteOffer, type BillingFields } from "../../hooks/useAppointments.js";
+import { useAppointment, useCancelAppointment, useReactivateAppointment, useOfferAppointment, useUpdateAppointment, useAppointmentActivity, useAppointmentNotes, useAddAppointmentNote, useUploadAppointmentNoteImage, usePatchClockTimes, useAppointmentMedia, useManualConfirm, useUnassignInterpreter, usePatchBilling, usePatchPayRate, useDeleteOffer, type BillingFields } from "../../hooks/useAppointments.js";
 import { useInterpreters } from "../../hooks/useInterpreters.js";
 import { useClinic, useClinics, useClinicDoctors } from "../../hooks/useClinics.js";
 import { useAgencies } from "../../hooks/useAgencies.js";
@@ -98,6 +98,8 @@ export function AppointmentDetailPage() {
   const [patientArrivedForm, setPatientArrivedForm] = useState("");
   const [clockOutForm, setClockOutForm] = useState("");
   const [confirmUnassign, setConfirmUnassign] = useState(false);
+  const [editingPayRate, setEditingPayRate] = useState(false);
+  const [payRateForm, setPayRateForm] = useState("");
   const [pendingAgencyId, setPendingAgencyId] = useState<string | null>(null);
   const [activityPage, setActivityPage] = useState(0);
   const [highlightPo, setHighlightPo] = useState(false);
@@ -128,6 +130,7 @@ export function AppointmentDetailPage() {
   const { data: mediaData } = useAppointmentMedia(id!);
   const manualConfirm = useManualConfirm(id!);
   const unassign = useUnassignInterpreter(id!);
+  const patchPayRate = usePatchPayRate(id!);
   const deleteOffer = useDeleteOffer(id!);
 
   // Lookup data for edit mode
@@ -456,6 +459,66 @@ export function AppointmentDetailPage() {
                 </div>
               )}
 
+              {/* Pay rate */}
+              {a.interpreter && (
+                <div className="px-6 py-2.5 even:bg-muted/40">
+                  {editingPayRate ? (
+                    <div className="flex items-center gap-2">
+                      <span className="text-muted-foreground min-w-[120px]">{t("interpreters.pay_rate")}</span>
+                      <span className="text-muted-foreground">$</span>
+                      <Input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        className="w-24 h-7 text-sm"
+                        value={payRateForm}
+                        onChange={(e) => setPayRateForm(e.target.value)}
+                        autoFocus
+                      />
+                      <span className="text-muted-foreground text-sm">/hr</span>
+                      <Button size="sm" variant="default" className="h-7 text-xs" disabled={patchPayRate.isPending}
+                        onClick={async () => {
+                          const val = parseFloat(payRateForm);
+                          if (isNaN(val) || val < 0) return;
+                          try {
+                            await patchPayRate.mutateAsync(val);
+                            setEditingPayRate(false);
+                            toast({ title: t("common.saved") });
+                          } catch { toast({ title: t("common.error"), variant: "destructive" }); }
+                        }}
+                      >{t("common.save")}</Button>
+                      <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setEditingPayRate(false)}>{t("common.cancel")}</Button>
+                    </div>
+                  ) : (
+                    <div className="flex items-baseline gap-2">
+                      <Field label={t("interpreters.pay_rate")} value={
+                        a.pay_rate != null
+                          ? <span className="font-semibold">${Number(a.pay_rate).toFixed(2)}/hr <span className="text-xs text-muted-foreground font-normal">(override)</span></span>
+                          : (a.interpreter as Record<string, unknown>).pay_rate != null
+                            ? `$${Number((a.interpreter as Record<string, unknown>).pay_rate).toFixed(2)}/hr`
+                            : "—"
+                      } />
+                      <button type="button" className="text-xs text-primary hover:underline ml-1"
+                        onClick={() => {
+                          setPayRateForm(a.pay_rate != null ? Number(a.pay_rate).toFixed(2) : (a.interpreter as Record<string, unknown>).pay_rate != null ? Number((a.interpreter as Record<string, unknown>).pay_rate).toFixed(2) : "");
+                          setEditingPayRate(true);
+                        }}
+                      >{t("appointments.pay_rate_override")}</button>
+                      {a.pay_rate != null && (
+                        <button type="button" className="text-xs text-destructive hover:underline"
+                          onClick={async () => {
+                            try {
+                              await patchPayRate.mutateAsync(null);
+                              toast({ title: t("common.saved") });
+                            } catch { toast({ title: t("common.error"), variant: "destructive" }); }
+                          }}
+                        >{t("appointments.pay_rate_clear")}</button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Interpreter B */}
               <div className="px-6 py-2.5 even:bg-muted/40">
                 {editing ? (
@@ -478,6 +541,13 @@ export function AppointmentDetailPage() {
               {(a.interpreter_b as Record<string, unknown>)?.certificate_number && (
                 <div className="px-6 py-2.5 even:bg-muted/40">
                   <Field label={t("appointments.cert_number")} value={(a.interpreter_b as Record<string, unknown>).certificate_number as string} />
+                </div>
+              )}
+
+              {/* Interpreter B Pay rate */}
+              {(a.interpreter_b as Record<string, unknown>)?.pay_rate != null && (
+                <div className="px-6 py-2.5 even:bg-muted/40">
+                  <Field label={t("interpreters.pay_rate")} value={`$${Number((a.interpreter_b as Record<string, unknown>).pay_rate).toFixed(2)}/hr`} />
                 </div>
               )}
 

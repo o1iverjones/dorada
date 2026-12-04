@@ -20,7 +20,8 @@ const PAGE_SIZE = 25;
 export function InsuranceCompaniesPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { data, isLoading } = useInsuranceCompanies({ limit: "500" });
+  const [showInactive, setShowInactive] = useState(false);
+  const { data, isLoading } = useInsuranceCompanies({ limit: "500", ...(showInactive ? { include_inactive: "true" } : {}) });
   const create = useCreateInsuranceCompany();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: "", phone: "", email: "" });
@@ -96,14 +97,33 @@ export function InsuranceCompaniesPage() {
           </Button>
         }
       />
-      <div className="mb-4 max-w-sm">
-        <AutocompleteInput
-          options={searchOptions}
-          value={search}
-          onChange={(v) => { setSearch(v); setPage(0); }}
-          placeholder={t("insurance_companies.search")}
-          freeText
-        />
+      <div className="mb-4 flex items-center gap-4">
+        <div className="max-w-sm flex-1">
+          <AutocompleteInput
+            options={searchOptions}
+            value={search}
+            onChange={(v) => { setSearch(v); setPage(0); }}
+            placeholder={t("insurance_companies.search")}
+            freeText
+          />
+        </div>
+        <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground select-none">
+          <div
+            role="switch"
+            aria-checked={showInactive}
+            onClick={() => { setShowInactive((v) => !v); setPage(0); }}
+            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus-visible:outline-none ${
+              showInactive ? "bg-primary" : "bg-input"
+            }`}
+          >
+            <span
+              className={`pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow-lg ring-0 transition-transform ${
+                showInactive ? "translate-x-4" : "translate-x-0"
+              }`}
+            />
+          </div>
+          {t("insurance_companies.show_inactive")}
+        </label>
       </div>
       {isLoading ? (
         <LoadingSpinner />

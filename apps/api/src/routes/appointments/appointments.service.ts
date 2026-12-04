@@ -142,8 +142,8 @@ export async function getAppointment(id: string, organizationId: string, prisma:
     where: { id },
     include: {
       type: true,
-      interpreter: { select: { id: true, name: true, certificate_number: true } },
-      interpreter_b: { select: { id: true, name: true, certificate_number: true } },
+      interpreter: { select: { id: true, name: true, certificate_number: true, pay_rate: true } },
+      interpreter_b: { select: { id: true, name: true, certificate_number: true, pay_rate: true } },
       clinic: { select: { id: true, name: true, address: true, parking: true, phone: true } },
       agency: { select: { id: true, name: true } },
       patient: { select: { id: true, name: true, date_of_birth: true } },
@@ -623,6 +623,39 @@ export async function patchBilling(
   }
 
   return updated;
+}
+
+export async function patchPayRate(
+  id: string,
+  payRate: number | null,
+  organizationId: string,
+  actor: { id: string; name: string },
+  prisma: PrismaClient,
+) {
+  const appt = await prisma.appointment.findUnique({
+    where: { id },
+    include: { patient: { select: { name: true } } },
+  });
+  ensureTenant(appt, organizationId, "APPOINTMENT_NOT_FOUND");
+
+  const oldRate = appt!.pay_rate != null ? Number(appt!.pay_rate) : null;
+  const updated = await prisma.appointment.update({ where: { id }, data: { pay_rate: payRate } });
+
+  const from = oldRate != null ? `$${oldRate.toFixed(2)}` : "default";
+  const to = payRate != null ? `$${payRate.toFixed(2)}` : "default";
+  await logActivity(
+    id,
+    organizationId,
+    "pay_rate_override",
+    actor.name,
+    actor.id,
+    `Pay rate: ${from} → ${to}`,
+    prisma,
+    appt!.patient?.name ?? null,
+    appt!.po_number,
+  );
+
+  return { pay_rate: updated.pay_rate != null ? Number(updated.pay_rate) : null };
 }
 
 export async function offerAppointment(

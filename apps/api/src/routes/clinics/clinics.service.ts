@@ -13,7 +13,7 @@ export async function listClinics(query: ClinicListQuery, organizationId: string
   const items = await prisma.clinic.findMany({
     where: {
       organization_id: organizationId,
-      // include both active and inactive so the list can shade deactivated rows
+      ...(query.include_inactive ? {} : { is_active: true }),
       ...(query.search ? { name: { contains: query.search, mode: "insensitive" as const } } : {}),
       ...(query.cursor ? { id: { gt: query.cursor } } : {}),
     },

@@ -32,7 +32,8 @@ const US_STATES: [string, string][] = [
 export function ClinicsPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { data, isLoading } = useClinics({ limit: "300" });
+  const [showInactive, setShowInactive] = useState(false);
+  const { data, isLoading } = useClinics({ limit: "300", ...(showInactive ? { include_inactive: "true" } : {}) });
   const create = useCreateClinic();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: "", address: "", city: "", state: "", zip_code: "", phone: "", contact_name: "", contact_email: "" });
@@ -114,14 +115,33 @@ export function ClinicsPage() {
           </Button>
         }
       />
-      <div className="mb-4 max-w-sm">
-        <AutocompleteInput
-          options={searchOptions}
-          value={search}
-          onChange={setSearch}
-          placeholder={t("clinics.search")}
-          freeText
-        />
+      <div className="mb-4 flex items-center gap-4">
+        <div className="max-w-sm flex-1">
+          <AutocompleteInput
+            options={searchOptions}
+            value={search}
+            onChange={setSearch}
+            placeholder={t("clinics.search")}
+            freeText
+          />
+        </div>
+        <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground select-none">
+          <div
+            role="switch"
+            aria-checked={showInactive}
+            onClick={() => setShowInactive((v) => !v)}
+            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus-visible:outline-none ${
+              showInactive ? "bg-primary" : "bg-input"
+            }`}
+          >
+            <span
+              className={`pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow-lg ring-0 transition-transform ${
+                showInactive ? "translate-x-4" : "translate-x-0"
+              }`}
+            />
+          </div>
+          {t("clinics.show_inactive")}
+        </label>
       </div>
       {isLoading ? (
         <LoadingSpinner />

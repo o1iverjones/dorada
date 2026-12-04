@@ -99,7 +99,12 @@ export function createReportGenerationWorker(prisma: PrismaClient) {
 function generateCsv(rows: Record<string, unknown>[]): Buffer {
   if (rows.length === 0) return Buffer.from("No data\n");
   const headers = Object.keys(rows[0]!);
-  const output = stringify(rows, { header: true, columns: headers });
+  const formatted = rows.map((row) => {
+    const r = { ...row };
+    if (typeof r["date"] === "string") r["date"] = fmtDateUS(r["date"] as string);
+    return r;
+  });
+  const output = stringify(formatted, { header: true, columns: headers });
   return Buffer.from(output, "utf-8");
 }
 
@@ -187,13 +192,14 @@ async function generatePdf(
     doc.fillColor(COLOR_HEADER_FG).fontSize(16).font("Helvetica-Bold")
       .text(REPORT_TITLES[type] ?? `${type} Report`, marginL, 16, { width: contentW * 0.65 });
 
-    const dateRange = [filters["date_from"], filters["date_to"]].filter(Boolean).join(" → ");
+    const dateRange = [filters["date_from"], filters["date_to"]].filter(Boolean).map((d) => fmtDateUS(String(d))).join(" → ");
     if (dateRange) {
       doc.fontSize(9).font("Helvetica")
         .text(dateRange, marginL + contentW * 0.65, 22, { width: contentW * 0.35, align: "right" });
     }
 
-    const generatedAt = new Date().toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
+    const now = new Date();
+    const generatedAt = `${String(now.getMonth() + 1).padStart(2, "0")}/${String(now.getDate()).padStart(2, "0")}/${now.getFullYear()} ${now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
     doc.fontSize(8).text(`Generated ${generatedAt}`, marginL, 38, { width: contentW, align: "right" });
 
     doc.fillColor(COLOR_ROW_FG);
@@ -320,11 +326,17 @@ function printSubtotalRow(
   return y + rowH + 2;
 }
 
+function fmtDateUS(d: string): string {
+  const m = d.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[2]}/${m[3]}/${m[1]}` : d;
+}
+
 function formatCell(key: string, val: unknown): string {
   if (val == null) return "—";
   if (key === "amount" || key === "actual_amount" || key === "pre_auth_amount" || key === "rate_per_hour") {
     return `$${Number(val).toFixed(2)}`;
   }
+  if (key === "date") return fmtDateUS(String(val));
   return String(val);
 }
 

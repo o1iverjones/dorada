@@ -1,10 +1,10 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api.js";
 
-/** Format a YYYY-MM-DD string as "Jan 1, 2026". */
+/** Format a YYYY-MM-DD string as MM/DD/YYYY. */
 function fmtDate(d: string): string {
-  const dt = new Date(`${d}T00:00:00`);
-  return dt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  const [y, m, day] = d.split("-");
+  return `${m}/${day}/${y}`;
 }
 
 /** Build a human-readable subtitle for a report history entry. */
