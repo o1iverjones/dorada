@@ -722,10 +722,11 @@ export async function offerAppointment(
   if (appt!.interpreter_id) throw new ConflictError("ALREADY_CONFIRMED", "Appointment already has an interpreter");
 
   const expiresAt = new Date(Date.now() + body.expires_after_minutes * 60_000);
+  const isPast = appt!.date_time < new Date();
 
-  // Validate each interpreter
+  // Validate each interpreter (allow deactivated interpreters for past appointments)
   const interpreters = await prisma.interpreter.findMany({
-    where: { id: { in: body.interpreter_ids }, organization_id: organizationId, is_active: true },
+    where: { id: { in: body.interpreter_ids }, organization_id: organizationId, ...(isPast ? {} : { is_active: true }) },
     include: { clinics_not_allowed: true, availability_blocks: true },
   });
 

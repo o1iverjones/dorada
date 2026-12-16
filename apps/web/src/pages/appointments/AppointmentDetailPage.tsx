@@ -173,11 +173,13 @@ export function AppointmentDetailPage() {
   const a = appt as Record<string, unknown> | undefined;
   const isCertified = a?.interpreter_type_required === "certified";
   const apptDateTime = a?.date_time as string | undefined;
+  const isPastAppointment = apptDateTime ? new Date(apptDateTime) < new Date() : false;
 
   const { data: interpreters } = useInterpreters({
     limit: "100",
     ...(isCertified ? { type: "certified" } : {}),
     ...(apptDateTime ? { check_availability_on: apptDateTime } : {}),
+    ...(isPastAppointment ? { include_inactive: "true" } : {}),
   });
 
   const clinicId = (a?.clinic as Record<string, unknown>)?.id as string | undefined;
@@ -1529,6 +1531,9 @@ function InterpreterSearch({
                 />
                 <span className="text-sm font-medium">{interp.name as string}</span>
                 <span className="text-sm text-muted-foreground capitalize">{interp.type as string}</span>
+                {interp.is_active === false && (
+                  <span className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-red-100 text-red-700">{t("common.inactive")}</span>
+                )}
                 {alreadyOffered && (
                   <span className="ml-auto text-xs text-muted-foreground">{t("appointments.offer_pending")}</span>
                 )}
