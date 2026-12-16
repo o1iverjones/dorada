@@ -1,6 +1,15 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api.js";
 
+export function useCheckConflicts() {
+  return useMutation({
+    mutationFn: (params: { patient_id: string; date_time: string }) =>
+      api.get<Array<{ id: string; date_time: string; clinic: { name: string }; patient: { name: string } }>>(
+        `/appointments/check-conflicts?patient_id=${encodeURIComponent(params.patient_id)}&date_time=${encodeURIComponent(params.date_time)}`,
+      ),
+  });
+}
+
 export function useAppointments(params?: Record<string, string>) {
   const query = new URLSearchParams(params).toString();
   return useQuery({

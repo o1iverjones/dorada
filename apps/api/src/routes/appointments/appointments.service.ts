@@ -201,6 +201,35 @@ export async function addAdminNote(
   return { ...note, image_url: await resolveFileUrl(note.image_url) };
 }
 
+export async function checkConflicts(
+  patientId: string,
+  dateTime: string,
+  organizationId: string,
+  prisma: PrismaClient,
+) {
+  const target = new Date(dateTime);
+  const twoHoursBefore = new Date(target.getTime() - 2 * 60 * 60 * 1000);
+  const twoHoursAfter = new Date(target.getTime() + 2 * 60 * 60 * 1000);
+
+  const conflicts = await prisma.appointment.findMany({
+    where: {
+      organization_id: organizationId,
+      patient_id: patientId,
+      date_time: { gte: twoHoursBefore, lte: twoHoursAfter },
+      status: { not: "cancelled" },
+    },
+    select: {
+      id: true,
+      date_time: true,
+      clinic: { select: { name: true } },
+      patient: { select: { name: true } },
+    },
+    orderBy: { date_time: "asc" },
+  });
+
+  return conflicts;
+}
+
 export async function createAppointment(
   body: CreateAppointmentBody,
   organizationId: string,
