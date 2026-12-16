@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -6,6 +6,7 @@ import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useCreateInterpreter } from "../../hooks/useInterpreters.js";
 import { useSystemSettings } from "../../hooks/useSettings.js";
+import { useCities } from "../../hooks/useCities.js";
 import { PageHeader } from "../../components/shared/PageHeader.js";
 import { Card, CardContent } from "../../components/ui/card.js";
 import { Button } from "../../components/ui/button.js";
@@ -42,12 +43,20 @@ export function NewInterpreterPage() {
   const navigate = useNavigate();
   const create = useCreateInterpreter();
   const { data: settings } = useSystemSettings();
+  const { data: orgCities } = useCities();
   const langs = ((settings as Record<string, unknown> | undefined)?.languages ?? []) as Array<{ code: string; name: string; active: boolean }>;
 
   const { register, control, handleSubmit, watch, setValue, formState: { errors, isSubmitting } } = useForm<FormData>({
     resolver: zodResolver(schema),
     defaultValues: { type: "qualified", languages: [], preferred_cities: [] },
   });
+
+  useEffect(() => {
+    if (orgCities?.length) {
+      const names = (orgCities as Array<{ name: string }>).map((c) => c.name);
+      setValue("preferred_cities", names);
+    }
+  }, [orgCities]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const selectedLangs = watch("languages") ?? [];
   const preferredCities = watch("preferred_cities") ?? [];
