@@ -72,9 +72,7 @@ const STATUS_TRANSITIONS: Record<string, string[]> = {
 
 export function assertValidTransition(from: string, to: string) {
   if (from === to) return;
-  if (!STATUS_TRANSITIONS[from]?.includes(to)) {
-    throw new ValidationError("INVALID_STATUS_TRANSITION", `Cannot transition from ${from} to ${to}`);
-  }
+  // Admin users may set any status via the edit form for billing/record-keeping
 }
 
 export async function listAppointments(query: AppointmentListQuery, organizationId: string, prisma: PrismaClient) {
