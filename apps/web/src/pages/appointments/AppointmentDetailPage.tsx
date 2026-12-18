@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { getSocket } from "../../lib/socket.js";
-import { useAppointment, useCancelAppointment, useReactivateAppointment, useOfferAppointment, useUpdateAppointment, useAppointmentActivity, useAppointmentNotes, useAddAppointmentNote, useUploadAppointmentNoteImage, usePatchClockTimes, useAppointmentMedia, useManualConfirm, useUnassignInterpreter, usePatchBilling, usePatchPayRate, useToggleNeedsUpdate, useDeleteOffer, type BillingFields } from "../../hooks/useAppointments.js";
+import { useAppointment, useCancelAppointment, useReactivateAppointment, useOfferAppointment, useUpdateAppointment, useAppointmentActivity, useAppointmentNotes, useAddAppointmentNote, useUploadAppointmentNoteImage, usePatchClockTimes, useAppointmentMedia, useManualConfirm, useUnassignInterpreter, usePatchBilling, usePatchPayRate, useToggleNeedsUpdate, useDeleteOffer, useInterpreterConflicts, type BillingFields, type InterpreterConflictsMap } from "../../hooks/useAppointments.js";
 import { useInterpreters } from "../../hooks/useInterpreters.js";
 import { useClinic, useClinics, useClinicDoctors } from "../../hooks/useClinics.js";
 import { useAgencies } from "../../hooks/useAgencies.js";
@@ -126,6 +126,7 @@ export function AppointmentDetailPage() {
   const [activityPage, setActivityPage] = useState(0);
   const [highlightPo, setHighlightPo] = useState(false);
   const poRef = useRef<HTMLDivElement>(null);
+  const [conflictWarning, setConflictWarning] = useState<{ interpreterIds: string[]; conflicts: Array<{ name: string; date_time: string; clinic_name: string }> } | null>(null);
 
   const { data: appt, isLoading, refetch } = useAppointment(id!);
 
@@ -181,6 +182,9 @@ export function AppointmentDetailPage() {
     ...(apptDateTime ? { check_availability_on: apptDateTime } : {}),
     ...(isPastAppointment ? { include_inactive: "true" } : {}),
   });
+
+  const apptDuration = a?.duration_minutes as number | undefined;
+  const { data: interpreterConflicts } = useInterpreterConflicts(apptDateTime, apptDuration, id);
 
   const clinicId = (a?.clinic as Record<string, unknown>)?.id as string | undefined;
   // In edit mode, track which clinic is selected so provider list updates immediately
@@ -301,10 +305,45 @@ export function AppointmentDetailPage() {
 
   async function handleOffer() {
     if (!selectedInterpreters.length) return;
+
+    if (interpreterConflicts && apptDateTime && apptDuration) {
+      const apptStart = new Date(apptDateTime).getTime();
+      const apptEnd = apptStart + (apptDuration as number) * 60_000;
+      const warnings: Array<{ name: string; date_time: string; clinic_name: string }> = [];
+      const warningIds: string[] = [];
+
+      for (const iid of selectedInterpreters) {
+        const conflicts = interpreterConflicts[iid];
+        if (!conflicts?.length) continue;
+        for (const c of conflicts) {
+          const cStart = new Date(c.date_time).getTime();
+          const cEnd = cStart + c.duration_minutes * 60_000;
+          const overlapStart = Math.max(apptStart, cStart);
+          const overlapEnd = Math.min(apptEnd, cEnd);
+          const overlapMinutes = Math.max(0, (overlapEnd - overlapStart) / 60_000);
+          if (overlapMinutes > 60) {
+            const interpName = (allInterpreterList.find((i) => i.id === iid)?.name as string) ?? iid;
+            warnings.push({ name: interpName, date_time: c.date_time, clinic_name: c.clinic_name });
+            if (!warningIds.includes(iid)) warningIds.push(iid);
+          }
+        }
+      }
+
+      if (warnings.length > 0) {
+        setConflictWarning({ interpreterIds: selectedInterpreters, conflicts: warnings });
+        return;
+      }
+    }
+
+    await doOffer(selectedInterpreters);
+  }
+
+  async function doOffer(interpreterIds: string[]) {
     try {
-      await offer.mutateAsync({ interpreter_ids: selectedInterpreters });
+      await offer.mutateAsync({ interpreter_ids: interpreterIds });
       toast({ title: t("appointments.offered") });
       setSelectedInterpreters([]);
+      setConflictWarning(null);
     } catch (err) {
       const message = (err instanceof Error && err.message) ? err.message : t("common.error");
       const code = (err as Record<string, unknown>)?.code as string | undefined;
@@ -775,6 +814,8 @@ export function AppointmentDetailPage() {
               excludedFromClinic={excludedFromClinic}
               selectedInterpreters={selectedInterpreters}
               setSelectedInterpreters={setSelectedInterpreters}
+              interpreterConflicts={interpreterConflicts ?? {}}
+              tz={tz}
               t={t}
             />
           </CardContent>
@@ -1103,6 +1144,30 @@ export function AppointmentDetailPage() {
             >
               {t("appointments.unassign")}
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Interpreter conflict warning dialog */}
+      <Dialog open={conflictWarning !== null} onOpenChange={(open) => { if (!open) setConflictWarning(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("appointments.interpreter_conflict_title")}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2 text-sm">
+            {conflictWarning?.conflicts.map((c, i) => (
+              <p key={i} className="text-muted-foreground">
+                <span className="font-medium text-foreground">{c.name}</span>{" "}
+                {t("appointments.interpreter_conflict_detail")
+                  .replace("{{time}}", formatInTz(c.date_time, { timeStyle: "short" }, tz))
+                  .replace("{{clinic}}", c.clinic_name)}
+              </p>
+            ))}
+          </div>
+          <p className="text-sm text-muted-foreground">{t("appointments.interpreter_conflict_confirm")}</p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConflictWarning(null)}>{t("common.cancel")}</Button>
+            <Button onClick={() => { if (conflictWarning) doOffer(conflictWarning.interpreterIds); }}>{t("common.ok")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -1470,6 +1535,8 @@ function InterpreterSearch({
   excludedFromClinic,
   selectedInterpreters,
   setSelectedInterpreters,
+  interpreterConflicts,
+  tz,
   t,
 }: {
   interpreters: Array<Record<string, unknown>>;
@@ -1477,6 +1544,8 @@ function InterpreterSearch({
   excludedFromClinic: Set<string>;
   selectedInterpreters: string[];
   setSelectedInterpreters: React.Dispatch<React.SetStateAction<string[]>>;
+  interpreterConflicts: InterpreterConflictsMap;
+  tz: string;
   t: (key: string) => string;
 }) {
   const [search, setSearch] = useState("");
@@ -1499,7 +1568,6 @@ function InterpreterSearch({
           <p className="py-4 text-center text-sm text-muted-foreground">{t("common.no_results")}</p>
         ) : (
           filtered
-            // Declined interpreters are shown in the Pending Offers card — exclude from this list
             .filter((interp) => !offers.some((o) => o.interpreter_id === interp.id && o.status === "declined"))
             .map((interp) => {
             const alreadyOffered = offers.some(
@@ -1507,6 +1575,8 @@ function InterpreterSearch({
             );
             const unavailable = interp.is_available === false;
             const excluded = excludedFromClinic.has(interp.id as string);
+            const conflicts = interpreterConflicts[interp.id as string];
+            const hasConflict = conflicts && conflicts.length > 0;
             const disabled = alreadyOffered || unavailable || excluded;
             return (
               <label
@@ -1533,6 +1603,11 @@ function InterpreterSearch({
                 <span className="text-sm text-muted-foreground capitalize">{interp.type as string}</span>
                 {interp.is_active === false && (
                   <span className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-red-100 text-red-700">{t("common.inactive")}</span>
+                )}
+                {hasConflict && (
+                  <span className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-orange-100 text-orange-700 border border-orange-200" title={conflicts.map((c) => `${formatInTz(c.date_time, { timeStyle: "short" }, tz)} @ ${c.clinic_name}`).join(", ")}>
+                    {t("appointments.existing_appointment")} · {formatInTz(conflicts[0].date_time, { timeStyle: "short" }, tz)}
+                  </span>
                 )}
                 {alreadyOffered && (
                   <span className="ml-auto text-xs text-muted-foreground">{t("appointments.offer_pending")}</span>

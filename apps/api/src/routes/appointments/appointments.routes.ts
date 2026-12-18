@@ -26,6 +26,7 @@ import {
   listAppointments,
   getAppointment,
   checkConflicts,
+  interpreterConflicts,
   createAppointment,
   updateAppointment,
   cancelAppointment,
@@ -92,6 +93,18 @@ export default async function appointmentRoutes(fastify: FastifyInstance) {
     const payload = req.user as JwtPayload;
     const conflicts = await checkConflicts(query.patient_id, query.date_time, payload.organization_id, fastify.prisma);
     return reply.send(conflicts);
+  });
+
+  // GET /appointments/interpreter-conflicts
+  fastify.get("/interpreter-conflicts", { preHandler: [authenticateAdmin, requirePermission("manage_appointments")] }, async (req, reply) => {
+    const query = z.object({
+      date_time: z.string().min(1),
+      duration_minutes: z.coerce.number().int().positive(),
+      exclude_appointment_id: z.string().uuid().optional(),
+    }).parse(req.query);
+    const payload = req.user as JwtPayload;
+    const result = await interpreterConflicts(query.date_time, query.duration_minutes, payload.organization_id, fastify.prisma, query.exclude_appointment_id);
+    return reply.send(result);
   });
 
   // POST /appointments

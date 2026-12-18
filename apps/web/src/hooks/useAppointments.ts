@@ -10,6 +10,21 @@ export function useCheckConflicts() {
   });
 }
 
+export type InterpreterConflict = { id: string; date_time: string; duration_minutes: number; clinic_name: string };
+export type InterpreterConflictsMap = Record<string, InterpreterConflict[]>;
+
+export function useInterpreterConflicts(dateTime: string | undefined, durationMinutes: number | undefined, excludeAppointmentId?: string) {
+  const params = new URLSearchParams();
+  if (dateTime) params.set("date_time", dateTime);
+  if (durationMinutes) params.set("duration_minutes", String(durationMinutes));
+  if (excludeAppointmentId) params.set("exclude_appointment_id", excludeAppointmentId);
+  return useQuery({
+    queryKey: ["interpreter-conflicts", dateTime, durationMinutes, excludeAppointmentId],
+    queryFn: () => api.get<InterpreterConflictsMap>(`/appointments/interpreter-conflicts?${params.toString()}`),
+    enabled: !!dateTime && !!durationMinutes,
+  });
+}
+
 export function useAppointments(params?: Record<string, string>) {
   const query = new URLSearchParams(params).toString();
   return useQuery({

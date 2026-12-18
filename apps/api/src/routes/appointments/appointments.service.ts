@@ -228,6 +228,60 @@ export async function checkConflicts(
   return conflicts;
 }
 
+export async function interpreterConflicts(
+  dateTime: string,
+  durationMinutes: number,
+  organizationId: string,
+  prisma: PrismaClient,
+  excludeAppointmentId?: string,
+) {
+  const start = new Date(dateTime);
+  const end = new Date(start.getTime() + durationMinutes * 60_000);
+
+  const rows = await prisma.appointment.findMany({
+    where: {
+      organization_id: organizationId,
+      interpreter_id: { not: null },
+      status: { notIn: ["cancelled", "late_cancellation", "no_show"] },
+      ...(excludeAppointmentId ? { id: { not: excludeAppointmentId } } : {}),
+      date_time: { lt: end },
+      AND: {
+        OR: [
+          { date_time: { gte: start } },
+          {
+            date_time: {
+              gte: new Date(start.getTime() - 24 * 60 * 60_000),
+            },
+          },
+        ],
+      },
+    },
+    select: {
+      id: true,
+      date_time: true,
+      duration_minutes: true,
+      interpreter_id: true,
+      clinic: { select: { name: true } },
+    },
+  });
+
+  const result: Record<string, Array<{ id: string; date_time: string; duration_minutes: number; clinic_name: string }>> = {};
+  for (const row of rows) {
+    const rowStart = new Date(row.date_time);
+    const rowEnd = new Date(rowStart.getTime() + row.duration_minutes * 60_000);
+    if (rowStart >= end || rowEnd <= start) continue;
+    const iid = row.interpreter_id!;
+    if (!result[iid]) result[iid] = [];
+    result[iid].push({
+      id: row.id,
+      date_time: row.date_time.toISOString(),
+      duration_minutes: row.duration_minutes,
+      clinic_name: row.clinic?.name ?? "",
+    });
+  }
+  return result;
+}
+
 export async function createAppointment(
   body: CreateAppointmentBody,
   organizationId: string,
