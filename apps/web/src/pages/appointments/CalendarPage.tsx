@@ -621,7 +621,9 @@ export function CalendarPage() {
           <div className="-mx-6 grid grid-cols-7 bg-muted/50 border-b">
             {weekDays.map((date) => {
               const isToday = date.toLocaleDateString("en-CA", { timeZone: tz }) === todayStr;
-              const dayTotal = appointmentsForDate(date).length;
+              const dayAppts = appointmentsForDate(date);
+              const confirmed = dayAppts.filter((a) => a.status === "accepted").length;
+              const activeTotal = dayAppts.filter((a) => a.status === "unassigned" || a.status === "pending_offer" || a.status === "accepted").length;
               return (
                 <div key={date.toISOString()} className="p-2 text-center border-r last:border-r-0">
                   <p className={`text-[0.85rem] ${isToday ? "text-blue-600" : "text-muted-foreground"}`}>
@@ -630,7 +632,7 @@ export function CalendarPage() {
                     <span className={isToday ? "font-[800]" : "font-bold"}>{formatInTz(date, { day: "numeric" }, tz)}</span>
                   </p>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    Total: {dayTotal}
+                    Total: <span className="font-semibold">{confirmed}</span>/{activeTotal}
                   </p>
                 </div>
               );

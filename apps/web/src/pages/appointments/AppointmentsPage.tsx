@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useAppointments } from "../../hooks/useAppointments.js";
@@ -13,27 +13,45 @@ import { AutocompleteInput } from "../../components/shared/AutocompleteInput.js"
 import { LoadingSpinner } from "../../components/shared/LoadingSpinner.js";
 import { Button } from "../../components/ui/button.js";
 import { Input } from "../../components/ui/input.js";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select.js";
-import { Plus, TriangleAlert, Clock, UserRound } from "lucide-react";
+import { Plus, TriangleAlert, Clock, UserRound, ChevronDown } from "lucide-react";
 
-const NOT_COMPLETED = "unassigned,pending_offer,accepted,in_progress,cancelled,declined";
 const STORAGE_KEY = "appointments_filters";
 
+const STATUS_OPTIONS = [
+  { value: "unassigned", labelKey: "calendar.status_unassigned" },
+  { value: "pending_offer", labelKey: "calendar.status_pending_offer" },
+  { value: "accepted", labelKey: "calendar.status_accepted" },
+  { value: "in_progress", labelKey: "calendar.status_in_progress" },
+  { value: "completed", labelKey: "calendar.status_completed" },
+  { value: "cancelled", labelKey: "calendar.status_cancelled" },
+  { value: "declined", labelKey: "calendar.status_declined" },
+  { value: "late_cancellation", labelKey: "appointment.status.late_cancellation" },
+  { value: "no_show", labelKey: "appointment.status.no_show" },
+  { value: "rescheduled", labelKey: "appointment.status.rescheduled" },
+];
+
 function loadFilters(searchParams: URLSearchParams) {
-  // URL params take priority (e.g. deep links), then sessionStorage, then defaults
   if (searchParams.get("date_from") || searchParams.get("status")) {
     return {
       dateFilter:        searchParams.get("date_from") ?? "",
       interpreterFilter: "",
       clinicFilter:      "all",
-      statusFilter:      searchParams.get("status") ?? "all",
+      statusFilters:     searchParams.get("status")?.split(",") ?? [] as string[],
     };
   }
   try {
     const saved = sessionStorage.getItem(STORAGE_KEY);
-    if (saved) return JSON.parse(saved) as { dateFilter: string; interpreterFilter: string; clinicFilter: string; statusFilter: string };
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (parsed.statusFilter && !parsed.statusFilters) {
+        const sf = parsed.statusFilter as string;
+        parsed.statusFilters = sf === "all" ? [] : sf === "not_completed" ? ["unassigned", "pending_offer", "accepted", "in_progress", "cancelled", "declined"] : [sf];
+        delete parsed.statusFilter;
+      }
+      return parsed as { dateFilter: string; interpreterFilter: string; clinicFilter: string; statusFilters: string[] };
+    }
   } catch { /* ignore */ }
-  return { dateFilter: "", interpreterFilter: "", clinicFilter: "all", statusFilter: "all" };
+  return { dateFilter: "", interpreterFilter: "", clinicFilter: "all", statusFilters: [] as string[] };
 }
 
 export function AppointmentsPage() {
@@ -50,17 +68,23 @@ export function AppointmentsPage() {
   const [dateFilter, setDateFilter] = useState(initial.dateFilter);
   const [interpreterFilter, setInterpreterFilter] = useState(initial.interpreterFilter);
   const [clinicFilter, setClinicFilter] = useState(initial.clinicFilter);
-  const [statusFilter, setStatusFilter] = useState(initial.statusFilter);
+  const [statusFilters, setStatusFilters] = useState<string[]>(initial.statusFilters);
 
-  // Persist filters to sessionStorage whenever they change
-  const saveFilters = (updates: Partial<{ dateFilter: string; interpreterFilter: string; clinicFilter: string; statusFilter: string }>) => {
-    const current = { dateFilter, interpreterFilter, clinicFilter, statusFilter, ...updates };
+  const saveFilters = (updates: Partial<{ dateFilter: string; interpreterFilter: string; clinicFilter: string; statusFilters: string[] }>) => {
+    const current = { dateFilter, interpreterFilter, clinicFilter, statusFilters, ...updates };
     try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify(current)); } catch { /* ignore */ }
   };
 
+  const toggleStatus = useCallback((value: string) => {
+    setStatusFilters((prev) => {
+      const next = prev.includes(value) ? prev.filter((s) => s !== value) : [...prev, value];
+      saveFilters({ statusFilters: next });
+      return next;
+    });
+  }, [dateFilter, interpreterFilter, clinicFilter]);
+
   const params: Record<string, string> = { limit: "100" };
-  if (statusFilter === "not_completed") params.status = NOT_COMPLETED;
-  else if (statusFilter !== "all") params.status = statusFilter;
+  if (statusFilters.length > 0) params.status = statusFilters.join(",");
   if (dateFilter) { params.date_from = dateFilter; params.date_to = dateFilter; }
   else { params.date_from = todayStr; }
   if (interpreterFilter) params.interpreter_id = interpreterFilter;
@@ -79,7 +103,7 @@ export function AppointmentsPage() {
     label: c.name,
   }));
 
-  const hasFilters = !!(dateFilter || interpreterFilter || clinicFilter !== "all" || statusFilter !== "all");
+  const hasFilters = !!(dateFilter || interpreterFilter || clinicFilter !== "all" || statusFilters.length > 0);
 
   const columns = [
     {
@@ -232,29 +256,18 @@ export function AppointmentsPage() {
           />
         </div>
 
-        {/* Status dropdown */}
-        <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); saveFilters({ statusFilter: v }); }}>
-          <SelectTrigger className="w-44">
-            <SelectValue placeholder={t("common.status")} />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="not_completed">{t("appointments.not_completed")}</SelectItem>
-            <SelectItem value="all">{t("common.all")}</SelectItem>
-            <SelectItem value="unassigned">{t("calendar.status_unassigned")}</SelectItem>
-            <SelectItem value="pending_offer">{t("calendar.status_pending_offer")}</SelectItem>
-            <SelectItem value="accepted">{t("calendar.status_accepted")}</SelectItem>
-            <SelectItem value="in_progress">{t("calendar.status_in_progress")}</SelectItem>
-            <SelectItem value="completed">{t("calendar.status_completed")}</SelectItem>
-            <SelectItem value="cancelled">{t("calendar.status_cancelled")}</SelectItem>
-            <SelectItem value="declined">{t("calendar.status_declined")}</SelectItem>
-          </SelectContent>
-        </Select>
+        {/* Status multi-select */}
+        <StatusMultiSelect
+          selected={statusFilters}
+          onToggle={toggleStatus}
+          t={t}
+        />
 
         {/* Clear filters */}
         <Button
           variant="outline"
           size="sm"
-          onClick={() => { setDateFilter(""); setInterpreterFilter(""); setClinicFilter("all"); setStatusFilter("all"); saveFilters({ dateFilter: "", interpreterFilter: "", clinicFilter: "all", statusFilter: "all" }); }}
+          onClick={() => { setDateFilter(""); setInterpreterFilter(""); setClinicFilter("all"); setStatusFilters([]); saveFilters({ dateFilter: "", interpreterFilter: "", clinicFilter: "all", statusFilters: [] }); }}
           className={hasFilters
             ? "border-green-600 text-green-700 bg-green-50 hover:bg-green-100"
             : "opacity-40 cursor-default"}
@@ -272,6 +285,68 @@ export function AppointmentsPage() {
           onRowClick={(row) => navigate(`/appointments/${row.id}`)}
           emptyMessage={t("appointments.empty")}
         />
+      )}
+    </div>
+  );
+}
+
+function StatusMultiSelect({
+  selected,
+  onToggle,
+  t,
+}: {
+  selected: string[];
+  onToggle: (value: string) => void;
+  t: (key: string, opts?: Record<string, unknown>) => string;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handleDown(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    }
+    document.addEventListener("mousedown", handleDown);
+    return () => document.removeEventListener("mousedown", handleDown);
+  }, []);
+
+  const label = selected.length === 0
+    ? t("common.all")
+    : selected.length === 1
+    ? t(STATUS_OPTIONS.find((o) => o.value === selected[0])?.labelKey ?? selected[0], { defaultValue: selected[0].replace(/_/g, " ") })
+    : `${selected.length} ${t("common.status").toLowerCase()}`;
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex h-9 w-48 items-center justify-between rounded-md border border-input bg-background px-3 text-sm hover:bg-muted transition-colors"
+      >
+        <span className="truncate">{label}</span>
+        <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+      </button>
+      {open && (
+        <div className="absolute z-50 mt-1 w-48 rounded-md border bg-popover shadow-md">
+          <ul className="max-h-64 overflow-y-auto py-1">
+            {STATUS_OPTIONS.map((opt) => {
+              const checked = selected.includes(opt.value);
+              return (
+                <li key={opt.value}>
+                  <label className="flex items-center gap-2 px-3 py-1.5 text-sm cursor-pointer hover:bg-muted transition-colors">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => onToggle(opt.value)}
+                      className="h-4 w-4 rounded border-gray-300 accent-primary cursor-pointer"
+                    />
+                    {t(opt.labelKey, { defaultValue: opt.value.replace(/_/g, " ") })}
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       )}
     </div>
   );
