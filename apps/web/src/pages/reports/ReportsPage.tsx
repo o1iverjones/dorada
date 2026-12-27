@@ -93,6 +93,7 @@ export function ReportsPage() {
   const previewData = preview.data as {
     columns: Array<{ key: string; label: string }>;
     data: Record<string, unknown>[];
+    totals?: Record<string, number>;
     pagination: { page: number; total: number; total_pages: number; has_more: boolean };
   } | undefined;
 
@@ -337,6 +338,24 @@ export function ReportsPage() {
                         </tr>
                       ))}
                     </tbody>
+                    {previewData.totals && Object.keys(previewData.totals).length > 0 && (
+                      <tfoot>
+                        <tr className="border-t-2 bg-muted/60 font-semibold">
+                          {previewData.columns.map((col, idx) => (
+                            <td
+                              key={col.key}
+                              className={`px-4 py-2.5 whitespace-nowrap ${MONEY_COLS.has(col.key) ? "text-right font-mono" : ""}`}
+                            >
+                              {idx === 0
+                                ? `Totals (${previewData.pagination.total} records)`
+                                : MONEY_COLS.has(col.key) && previewData.totals![col.key] != null
+                                  ? `$${previewData.totals![col.key]!.toFixed(2)}`
+                                  : ""}
+                            </td>
+                          ))}
+                        </tr>
+                      </tfoot>
+                    )}
                   </table>
                 </div>
                 {previewData.pagination.total_pages > 1 && (
