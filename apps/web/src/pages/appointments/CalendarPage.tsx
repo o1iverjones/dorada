@@ -138,8 +138,9 @@ export function CalendarPage() {
   const monthStart = `${year}-${pad(month + 1)}-01`;
   const monthEnd = `${year}-${pad(month + 1)}-${pad(lastDay.getDate())}`;
 
-  const weekStart = new Date(currentDate);
-  weekStart.setHours(0, 0, 0, 0);
+  const weekStartStr = currentDate.toLocaleDateString("en-CA", { timeZone: tz });
+  const [wsY, wsM, wsD] = weekStartStr.split("-").map(Number);
+  const weekStart = new Date(wsY, wsM - 1, wsD);
   const weekEnd = new Date(weekStart);
   weekEnd.setDate(weekEnd.getDate() + 6);
   const weekDays = Array.from({ length: 7 }, (_, i) => {
