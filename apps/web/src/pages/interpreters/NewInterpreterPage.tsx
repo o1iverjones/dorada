@@ -56,7 +56,7 @@ export function NewInterpreterPage() {
       const names = (orgCities as Array<{ name: string }>).map((c) => c.name);
       setValue("preferred_cities", names);
     }
-  }, [orgCities]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [orgCities]);
 
   const selectedLangs = watch("languages") ?? [];
   const preferredCities = watch("preferred_cities") ?? [];
