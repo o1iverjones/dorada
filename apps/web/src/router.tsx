@@ -2,7 +2,7 @@ import { lazy, type ComponentType } from "react";
 import { createBrowserRouter, Navigate } from "react-router-dom";
 import { AppLayout } from "./components/layout/AppLayout.js";
 import { AuthGuard } from "./components/layout/AuthGuard.js";
-import { PermissionGuard } from "./components/layout/PermissionGuard.js";
+import { PermissionGuard, RoleGuard } from "./components/layout/PermissionGuard.js";
 
 // Auth pages stay eager — they are the first paint for logged-out users.
 import { LoginPage } from "./pages/auth/LoginPage.js";
@@ -180,11 +180,11 @@ export const router: ReturnType<typeof createBrowserRouter> = createBrowserRoute
       },
       {
         path: "settings",
-        element: <PermissionGuard permission="manage_system_settings"><SettingsPage /></PermissionGuard>,
+        element: <RoleGuard roles={["Super Admin"]}><SettingsPage /></RoleGuard>,
       },
       {
         path: "settings/localization",
-        element: <PermissionGuard permission="manage_system_settings"><LocalizationPage /></PermissionGuard>,
+        element: <RoleGuard roles={["Super Admin"]}><LocalizationPage /></RoleGuard>,
       },
       {
         path: "invoices",

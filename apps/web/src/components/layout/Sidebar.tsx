@@ -2,14 +2,13 @@ import { useState, useEffect } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useAuthStore } from "../../store/auth.js";
-import { useUnreadMessageCount } from "../../hooks/useMessages.js";
 import { useOrgTimezone } from "../../hooks/useSettings.js";
 import { formatInTz } from "../../lib/timezone.js";
 import { cn } from "../../lib/utils.js";
 import {
   LayoutDashboard, Calendar, ClipboardList, Users, Building2,
-  ShieldCheck, UserSquare2, BarChart3, MessageSquare, Mail,
-  Settings, Receipt, Landmark, Menu, X, Bell,
+  ShieldCheck, UserSquare2, BarChart3, Mail,
+  Settings, Receipt, Landmark, Menu, X, Bell, ChevronDown,
   type LucideIcon,
 } from "lucide-react";
 import { useInvoiceStats } from "../../hooks/useInvoices.js";
@@ -29,6 +28,49 @@ interface NavItem {
   to: string;
   icon: LucideIcon;
   permission?: string;
+  badge?: () => React.ReactNode;
+}
+
+function NavItemLink({ item }: { item: NavItem }) {
+  return (
+    <NavLink
+      to={item.to}
+      className={({ isActive }) =>
+        cn(
+          "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors mb-0.5",
+          isActive
+            ? "bg-sidebar-active-bg text-sidebar-active-fg"
+            : "text-sidebar-muted-fg hover:bg-sidebar-hover-bg hover:text-white",
+        )
+      }
+    >
+      <div className="relative shrink-0">
+        <item.icon className="h-4 w-4" />
+        {item.badge?.()}
+      </div>
+      {item.label}
+    </NavLink>
+  );
+}
+
+function CollapsibleSection({ label, children, defaultOpen = false }: { label: string; children: React.ReactNode; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className="mt-1">
+      <button
+        onClick={() => setOpen(!open)}
+        className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-xs font-semibold uppercase tracking-wider text-sidebar-muted-fg/60 hover:text-sidebar-muted-fg transition-colors"
+      >
+        <ChevronDown className={cn("h-3 w-3 transition-transform", open ? "" : "-rotate-90")} />
+        {label}
+      </button>
+      {open && <div className="ml-1">{children}</div>}
+    </div>
+  );
+}
+
+function getUserRole(role: string | { id: string; name: string }): string {
+  return typeof role === "string" ? role : role.name;
 }
 
 export function Sidebar() {
@@ -40,7 +82,6 @@ export function Sidebar() {
   const initials = user?.name
     ? user.name.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2)
     : "?";
-  const unreadCount = useUnreadMessageCount();
   const canManageInvoices = hasPermission("manage_invoices");
   const { data: invoiceStats } = useInvoiceStats(canManageInvoices);
   const pendingInvoices = invoiceStats?.submitted_count ?? 0;
@@ -51,32 +92,50 @@ export function Sidebar() {
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  // Close drawer whenever the route changes
   useEffect(() => { setMobileOpen(false); }, [location.pathname]);
 
-  const navItems: NavItem[] = [
+  const roleName = user?.role ? getUserRole(user.role) : "";
+  const isSupervisor = roleName === "Supervisor";
+
+  const dot = (color: string) => () => (
+    <span className={`absolute -right-1 -top-1 h-2 w-2 rounded-full ${color}`} />
+  );
+
+  const mainItems: NavItem[] = [
     { label: t("nav.dashboard"), to: "/dashboard", icon: LayoutDashboard },
-    { label: t("nav.alerts"), to: "/alerts", icon: Bell },
+    { label: t("nav.alerts"), to: "/alerts", icon: Bell, badge: unreadAlerts > 0 ? dot("bg-red-500") : undefined },
     { label: t("nav.calendar"), to: "/calendar", icon: Calendar },
     { label: t("nav.appointments"), to: "/appointments", icon: ClipboardList, permission: "manage_appointments" },
+    { label: t("nav.patients"), to: "/patients", icon: UserSquare2, permission: "manage_appointments" },
     { label: t("nav.interpreters"), to: "/interpreters", icon: Users, permission: "manage_interpreters" },
+  ];
+
+  const moreItems: NavItem[] = [
     { label: t("nav.clinics"), to: "/clinics", icon: Building2, permission: "manage_clinics" },
     { label: t("nav.agencies"), to: "/agencies", icon: ShieldCheck, permission: "manage_clinics" },
     { label: t("nav.insurance_companies"), to: "/insurance-companies", icon: Landmark, permission: "manage_clinics" },
-    { label: t("nav.patients"), to: "/patients", icon: UserSquare2, permission: "manage_appointments" },
-    { label: t("nav.reports"), to: "/reports", icon: BarChart3, permission: "view_reports" },
-    { label: t("nav.invoices"), to: "/invoices", icon: Receipt, permission: "manage_invoices" },
-    { label: t("nav.messages"), to: "/messages", icon: MessageSquare },
-    { label: t("nav.email_intake"), to: "/email-intake", icon: Mail, permission: "manage_appointments" },
-    { label: t("nav.admin_users"), to: "/admin-users", icon: Users, permission: "manage_admin_users" },
-    { label: t("nav.settings"), to: "/settings", icon: Settings, permission: "manage_system_settings" },
   ];
 
-  const visible = navItems.filter(
-    (item) => !item.permission || hasPermission(item.permission),
-  );
+  const isSuperAdmin = roleName === "Super Admin";
 
-  // Shared sidebar body used by both desktop and mobile overlay
+  const adminItems: NavItem[] = [
+    { label: t("nav.reports"), to: "/reports", icon: BarChart3, permission: "view_reports" },
+    { label: t("nav.invoices"), to: "/invoices", icon: Receipt, permission: "manage_invoices", badge: pendingInvoices > 0 ? dot("bg-orange-500") : undefined },
+    { label: t("nav.email_intake"), to: "/email-intake", icon: Mail, permission: "manage_appointments" },
+    { label: t("nav.admin_users"), to: "/admin-users", icon: Users, permission: "manage_admin_users" },
+    ...(isSuperAdmin ? [{ label: t("nav.settings"), to: "/settings", icon: Settings }] : []),
+  ];
+
+  const filterByPermission = (items: NavItem[]) =>
+    items.filter((item) => !item.permission || hasPermission(item.permission));
+
+  const visibleMain = filterByPermission(mainItems);
+  const visibleMore = filterByPermission(moreItems);
+  const visibleAdmin = filterByPermission(adminItems);
+
+  const isMoreActive = moreItems.some((item) => location.pathname.startsWith(item.to));
+  const isAdminActive = adminItems.some((item) => location.pathname.startsWith(item.to));
+
   const sidebarBody = (
     <>
       {/* Logo + clock */}
@@ -84,6 +143,9 @@ export function Sidebar() {
         <div className="flex h-16 items-center gap-3 px-5">
           <img src="/fruta-dorada-illustrated3.png" alt="Dorada" className="h-9 w-9 rounded-full object-contain" />
           <span style={{ fontFamily: "PlanetComic, sans-serif", fontSize: "1.75rem" }} className="text-white">DORADA</span>
+          {document.documentElement.getAttribute("data-env") === "dev" && (
+            <span className="ml-auto rounded bg-white/20 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white/80">DEV</span>
+          )}
         </div>
         <div className="pb-3 -mt-1 text-center">
           <p className="text-xl font-semibold tabular-nums text-white leading-none">
@@ -97,34 +159,25 @@ export function Sidebar() {
 
       {/* Nav */}
       <nav className="flex-1 overflow-y-auto py-3 px-2">
-        {visible.map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            className={({ isActive }) =>
-              cn(
-                "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors mb-0.5",
-                isActive
-                  ? "bg-sidebar-active-bg text-sidebar-active-fg"
-                  : "text-sidebar-muted-fg hover:bg-sidebar-hover-bg hover:text-white",
-              )
-            }
-          >
-            <div className="relative shrink-0">
-              <item.icon className="h-4 w-4" />
-              {item.to === "/alerts" && unreadAlerts > 0 && (
-                <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-red-500" />
-              )}
-              {item.to === "/messages" && unreadCount > 0 && (
-                <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-orange-500" />
-              )}
-              {item.to === "/invoices" && pendingInvoices > 0 && (
-                <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-orange-500" />
-              )}
-            </div>
-            {item.label}
-          </NavLink>
+        {visibleMain.map((item) => (
+          <NavItemLink key={item.to} item={item} />
         ))}
+
+        {visibleMore.length > 0 && (
+          <CollapsibleSection label={t("nav.more", "More")} defaultOpen={isMoreActive}>
+            {visibleMore.map((item) => (
+              <NavItemLink key={item.to} item={item} />
+            ))}
+          </CollapsibleSection>
+        )}
+
+        {!isSupervisor && visibleAdmin.length > 0 && (
+          <CollapsibleSection label={t("nav.admin", "Admin")} defaultOpen={isAdminActive}>
+            {visibleAdmin.map((item) => (
+              <NavItemLink key={item.to} item={item} />
+            ))}
+          </CollapsibleSection>
+        )}
       </nav>
 
       {/* Account */}
@@ -171,15 +224,12 @@ export function Sidebar() {
       {/* ── Mobile: full overlay drawer ───────────────────────────────────── */}
       {mobileOpen && (
         <>
-          {/* Backdrop */}
           <div
             className="fixed inset-0 z-40 bg-black/50 md:hidden"
             onClick={() => setMobileOpen(false)}
             aria-hidden="true"
           />
-          {/* Drawer */}
           <aside className="fixed inset-y-0 left-0 z-50 flex w-64 flex-col bg-sidebar-bg md:hidden">
-            {/* Close button */}
             <button
               aria-label="Close navigation"
               onClick={() => setMobileOpen(false)}

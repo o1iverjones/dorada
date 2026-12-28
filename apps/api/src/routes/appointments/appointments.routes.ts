@@ -25,6 +25,8 @@ import { scheduleRemindersForAppointment, cancelRemindersForAppointment } from "
 import {
   listAppointments,
   getAppointment,
+  checkConflicts,
+  interpreterConflicts,
   createAppointment,
   updateAppointment,
   cancelAppointment,
@@ -83,6 +85,26 @@ export default async function appointmentRoutes(fastify: FastifyInstance) {
     const { id } = req.params as { id: string };
     const payload = req.user as JwtPayload;
     return reply.send(await getAppointment(id, payload.organization_id, fastify.prisma));
+  });
+
+  // GET /appointments/check-conflicts
+  fastify.get("/check-conflicts", { preHandler: [authenticateAdmin, requirePermission("manage_appointments")] }, async (req, reply) => {
+    const query = z.object({ patient_id: z.string().min(1), date_time: z.string().min(1) }).parse(req.query);
+    const payload = req.user as JwtPayload;
+    const conflicts = await checkConflicts(query.patient_id, query.date_time, payload.organization_id, fastify.prisma);
+    return reply.send(conflicts);
+  });
+
+  // GET /appointments/interpreter-conflicts
+  fastify.get("/interpreter-conflicts", { preHandler: [authenticateAdmin, requirePermission("manage_appointments")] }, async (req, reply) => {
+    const query = z.object({
+      date_time: z.string().min(1),
+      duration_minutes: z.coerce.number().int().positive(),
+      exclude_appointment_id: z.string().uuid().optional(),
+    }).parse(req.query);
+    const payload = req.user as JwtPayload;
+    const result = await interpreterConflicts(query.date_time, query.duration_minutes, payload.organization_id, fastify.prisma, query.exclude_appointment_id);
+    return reply.send(result);
   });
 
   // POST /appointments

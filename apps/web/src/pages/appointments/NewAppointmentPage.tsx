@@ -3,7 +3,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { useCreateAppointment } from "../../hooks/useAppointments.js";
+import { useCreateAppointment, useCheckConflicts } from "../../hooks/useAppointments.js";
 import { useOrgTimezone, useShowLanguage } from "../../hooks/useSettings.js";
 import { fromTzDateTimeInput } from "../../lib/timezone.js";
 import { useClinics, useClinicDoctors } from "../../hooks/useClinics.js";
@@ -17,9 +17,11 @@ import { Card, CardContent } from "../../components/ui/card.js";
 import { Button } from "../../components/ui/button.js";
 import { Input } from "../../components/ui/input.js";
 import { Label } from "../../components/ui/label.js";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "../../components/ui/dialog.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "../../hooks/use-toast.js";
 import { DateTimePicker } from "../../components/ui/date-time-picker.js";
+import { formatInTz } from "../../lib/timezone.js";
 
 const LANGUAGES = ["Spanish", "French", "Tagalog", "Russian", "Mandarin"];
 
@@ -49,6 +51,12 @@ export function NewAppointmentPage() {
   const tz = useOrgTimezone();
   const showLanguage = useShowLanguage();
   const create = useCreateAppointment();
+  const checkConflicts = useCheckConflicts();
+  const [conflictDialog, setConflictDialog] = useState<{
+    open: boolean;
+    conflicts: Array<{ date_time: string; clinic: { name: string }; patient: { name: string } }>;
+    pendingData: FormData | null;
+  }>({ open: false, conflicts: [], pendingData: null });
 
   const { data: clinics } = useClinics({ limit: "500" });
   const { data: agencies } = useAgencies({ limit: "500" });
@@ -117,7 +125,7 @@ export function NewAppointmentPage() {
     }
   }, [showLanguage]); // intentionally omitting other deps
 
-  async function onSubmit(data: FormData) {
+  async function doCreate(data: FormData) {
     try {
       const appt = await create.mutateAsync({
         ...data,
@@ -130,6 +138,22 @@ export function NewAppointmentPage() {
       const msg = err instanceof Error ? err.message : t("common.error");
       toast({ title: msg, variant: "destructive" });
     }
+  }
+
+  async function onSubmit(data: FormData) {
+    try {
+      const conflicts = await checkConflicts.mutateAsync({
+        patient_id: data.patient_id,
+        date_time: fromTzDateTimeInput(data.date_time, tz),
+      });
+      if (conflicts.length > 0) {
+        setConflictDialog({ open: true, conflicts, pendingData: data });
+        return;
+      }
+    } catch {
+      // If conflict check fails, proceed with creation anyway
+    }
+    await doCreate(data);
   }
 
   return (
@@ -297,6 +321,32 @@ export function NewAppointmentPage() {
         </CardContent>
       </Card>
 
+      <Dialog open={conflictDialog.open} onOpenChange={(v) => { if (!v) setConflictDialog((s) => ({ ...s, open: false })); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("appointments.conflict_title")}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2 py-2 text-sm">
+            {conflictDialog.conflicts.map((c, i) => (
+              <p key={i}>
+                {t("appointments.conflict_message", {
+                  patient: c.patient.name,
+                  clinic: c.clinic.name,
+                  time: formatInTz(c.date_time, { hour: "numeric", minute: "2-digit", hour12: true }, tz),
+                })}
+              </p>
+            ))}
+            <p className="text-muted-foreground">{t("appointments.conflict_confirm")}</p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConflictDialog((s) => ({ ...s, open: false }))}>{t("common.cancel")}</Button>
+            <Button onClick={async () => {
+              setConflictDialog((s) => ({ ...s, open: false }));
+              if (conflictDialog.pendingData) await doCreate(conflictDialog.pendingData);
+            }}>{t("common.ok")}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

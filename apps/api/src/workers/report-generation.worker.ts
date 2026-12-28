@@ -236,8 +236,10 @@ async function generatePdf(
 
     // Group rows by interpreter for R1 subtotals
     const isR1 = type === "interpreter_compensation";
+    const isR2 = type === "agency_billing";
 
     let grandTotal = 0;
+    let grandPreAuth = 0;
     let groupTotal = 0;
     let groupKey = "";
 
@@ -258,6 +260,11 @@ async function generatePdf(
         }
         groupTotal += Number(row["amount"] ?? 0);
         grandTotal += Number(row["amount"] ?? 0);
+      }
+
+      if (isR2) {
+        grandTotal += Number(row["actual_amount"] ?? 0);
+        grandPreAuth += Number(row["pre_auth_amount"] ?? 0);
       }
 
       // Alternate row background
@@ -297,6 +304,19 @@ async function generatePdf(
       doc.fillColor(COLOR_ROW_FG).font("Helvetica-Bold").fontSize(8);
       doc.text("GRAND TOTAL", marginL + 3, y + 5, { width: contentW * 0.75, lineBreak: false });
       doc.text(`$${grandTotal.toFixed(2)}`, marginL + 3, y + 5, { width: contentW - 6, align: "right", lineBreak: false });
+    }
+
+    // ── Grand total (R2 — Agency Billing) ────────────────────────────────────
+    if (isR2) {
+      y += 4;
+      if (y > doc.page.height - 60) { doc.addPage(); y = 36; }
+      doc.rect(marginL, y, contentW, rowH + 2).fill(COLOR_TOTAL_BG);
+      doc.fillColor(COLOR_ROW_FG).font("Helvetica-Bold").fontSize(8);
+      doc.text("GRAND TOTAL", marginL + 3, y + 5, { width: contentW * 0.5, lineBreak: false });
+      // Position pre-auth and actual totals at the right side
+      const preAuthText = `Pre-Auth: $${grandPreAuth.toFixed(2)}`;
+      const actualText = `Actual: $${grandTotal.toFixed(2)}`;
+      doc.text(`${preAuthText}    ${actualText}`, marginL + 3, y + 5, { width: contentW - 6, align: "right", lineBreak: false });
     }
 
     // ── Footer ───────────────────────────────────────────────────────────────

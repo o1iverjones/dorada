@@ -90,16 +90,18 @@ export async function fetchReportData(
       orderBy: [{ agency: { name: "asc" } }, { date_time: "asc" }],
     });
     return appointments.map((a) => {
-      const actualAmount = a.invoice?.amount
-        ? Number(a.invoice.amount)
-        : Number((((a.billable_duration_minutes ?? 0) / 60) * Number(a.pay_rate ?? 0)).toFixed(2));
+      const actualAmount = a.billing_amount != null
+        ? Number(a.billing_amount)
+        : a.invoice?.amount
+          ? Number(a.invoice.amount)
+          : Number((((a.billable_duration_minutes ?? 0) / 60) * Number(a.pay_rate ?? 0)).toFixed(2));
       return {
         date: a.date_time.toISOString().slice(0, 10),
         agency: a.agency?.name ?? "—",
         patient: a.patient.name,
         clinic: a.clinic.name,
         interpreter: a.interpreter?.name ?? "—",
-        pre_auth_amount: a.pre_auth_amount ?? 0,
+        pre_auth_amount: Number(a.pre_auth_amount ?? 0),
         pre_auth_mileage: a.pre_auth_mileage ?? 0,
         actual_amount: actualAmount,
       };
@@ -174,9 +176,18 @@ export async function previewReport(
     ? Object.keys(allRows[0]!).map((key) => ({ key, label: key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) }))
     : [];
 
+  const moneyCols = new Set(["amount", "actual_amount", "pre_auth_amount", "rate_per_hour"]);
+  const totals: Record<string, number> = {};
+  for (const col of columns) {
+    if (moneyCols.has(col.key)) {
+      totals[col.key] = allRows.reduce((sum, row) => sum + Number(row[col.key] ?? 0), 0);
+    }
+  }
+
   return {
     columns,
     data: rows,
+    totals,
     pagination: {
       page: body.page,
       total,

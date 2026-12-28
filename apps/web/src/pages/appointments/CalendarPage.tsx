@@ -64,20 +64,6 @@ const BLOCK_COLORS = [
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const toDateStr = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-function startOfWeek(d: Date, tz: string): Date {
-  // Find the most-recent Monday in the org timezone.
-  // Using browser-local getDay() would give wrong results when the browser
-  // timezone differs from the org timezone.
-  const dowStr = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short" }).format(d);
-  const dowMap: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
-  const dow = dowMap[dowStr] ?? 1;
-  const daysBack = dow === 0 ? 6 : dow - 1; // Mon→0, Tue→1, …, Sun→6
-  const s = new Date(d);
-  s.setDate(s.getDate() - daysBack);
-  s.setHours(0, 0, 0, 0);
-  return s;
-}
-
 function isSameDay(a: Date, b: Date) {
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 }
@@ -95,7 +81,7 @@ export function CalendarPage() {
     () => new Date().toLocaleDateString("en-CA", { timeZone: tz }),
     [tz],
   );
-  // Convenience Date for places that need a Date object (kept for startOfWeek etc.)
+  // Convenience Date for places that need a Date object
   const today = useMemo(() => {
     const [y, m, d] = todayStr.split("-").map(Number);
     return new Date(y, m - 1, d);
@@ -152,7 +138,9 @@ export function CalendarPage() {
   const monthStart = `${year}-${pad(month + 1)}-01`;
   const monthEnd = `${year}-${pad(month + 1)}-${pad(lastDay.getDate())}`;
 
-  const weekStart = startOfWeek(currentDate, tz);
+  const weekStartStr = currentDate.toLocaleDateString("en-CA", { timeZone: tz });
+  const [wsY, wsM, wsD] = weekStartStr.split("-").map(Number);
+  const weekStart = new Date(wsY, wsM - 1, wsD);
   const weekEnd = new Date(weekStart);
   weekEnd.setDate(weekEnd.getDate() + 6);
   const weekDays = Array.from({ length: 7 }, (_, i) => {
@@ -436,37 +424,27 @@ export function CalendarPage() {
       <PageHeader
         title={t("nav.calendar")}
         actions={
-          <Button onClick={() => navigate("/appointments/new")}>
-            <Plus className="mr-2 h-4 w-4" /> {t("appointments.new")}
-          </Button>
-        }
-      />
-
-      <div className="sticky top-0 z-20 -mx-6 px-6 bg-background">
-        {/* ── Filter controls row ── */}
-        {/* Always-visible: view toggle + navigation + collapse arrow */}
-        <div className="flex items-center gap-3 py-3 border-b flex-wrap">
-          {/* View toggle */}
-          <div className="flex rounded-md border">
-            {(["month", "week", "day"] as View[]).map((v, i, arr) => (
-              <button
-                key={v}
-                onClick={() => changeView(v)}
-                className={[
-                  "px-3 py-1.5 text-sm font-medium transition-colors",
-                  i === 0 ? "rounded-l-md" : i === arr.length - 1 ? "rounded-r-md" : "",
-                  i > 0 ? "border-l" : "",
-                  view === v ? "bg-primary text-primary-foreground" : "hover:bg-muted",
-                ].join(" ")}
-              >
-                {t(`calendar.${v}`)}
-              </button>
-            ))}
-          </div>
-
-          {/* Navigation */}
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="icon" onClick={prev}><ChevronLeft className="h-4 w-4" /></Button>
+            {/* View toggle */}
+            <div className="flex rounded-md border">
+              {(["month", "week", "day"] as View[]).map((v, i, arr) => (
+                <button
+                  key={v}
+                  onClick={() => changeView(v)}
+                  className={[
+                    "px-2.5 py-1 text-sm font-medium transition-colors",
+                    i === 0 ? "rounded-l-md" : i === arr.length - 1 ? "rounded-r-md" : "",
+                    i > 0 ? "border-l" : "",
+                    view === v ? "bg-primary text-primary-foreground" : "hover:bg-muted",
+                  ].join(" ")}
+                >
+                  {t(`calendar.${v}`)}
+                </button>
+              ))}
+            </div>
+
+            {/* Date navigation */}
+            <Button variant="outline" size="icon" className="h-8 w-8" onClick={prev}><ChevronLeft className="h-4 w-4" /></Button>
             <div className="relative">
               <button
                 onClick={() => {
@@ -475,7 +453,7 @@ export function CalendarPage() {
                   setPickerDrillMonth(currentDate.getMonth());
                   setDatePickerOpen((v) => !v);
                 }}
-                className="min-w-44 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md border text-sm font-semibold hover:bg-muted transition-colors"
+                className="min-w-40 flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-md border text-sm font-semibold hover:bg-muted transition-colors"
                 title="Jump to date"
               >
                 {rangeLabel}
@@ -500,13 +478,19 @@ export function CalendarPage() {
                 />
               )}
             </div>
-            <Button variant="outline" size="icon" onClick={next}><ChevronRight className="h-4 w-4" /></Button>
-            <Button variant="outline" size="sm" onClick={() => changeDate(new Date())}>{t("calendar.today")}</Button>
+            <Button variant="outline" size="icon" className="h-8 w-8" onClick={next}><ChevronRight className="h-4 w-4" /></Button>
+            <Button variant="outline" size="sm" className="h-8" onClick={() => changeDate(new Date())}>{t("calendar.today")}</Button>
+
+            <div className="w-px h-6 bg-border mx-1" />
+            <Button onClick={() => navigate("/appointments/new")} className="h-8">
+              <Plus className="mr-1.5 h-4 w-4" /> {t("appointments.new")}
+            </Button>
           </div>
+        }
+      />
 
-        </div>
-
-        {/* Always-visible: search fields + expand-chips button */}
+      <div className="sticky top-0 z-20 -mx-6 px-6 bg-background">
+        {/* Filters + search row */}
         <div className="flex flex-wrap items-center gap-3 py-3 border-b">
           <div className="w-52">
             <AutocompleteInput
@@ -621,7 +605,9 @@ export function CalendarPage() {
           <div className="-mx-6 grid grid-cols-7 bg-muted/50 border-b">
             {weekDays.map((date) => {
               const isToday = date.toLocaleDateString("en-CA", { timeZone: tz }) === todayStr;
-              const dayTotal = appointmentsForDate(date).length;
+              const dayAppts = appointmentsForDate(date);
+              const confirmed = dayAppts.filter((a) => a.status === "accepted").length;
+              const activeTotal = dayAppts.filter((a) => a.status === "unassigned" || a.status === "pending_offer" || a.status === "accepted").length;
               return (
                 <div key={date.toISOString()} className="p-2 text-center border-r last:border-r-0">
                   <p className={`text-[0.85rem] ${isToday ? "text-blue-600" : "text-muted-foreground"}`}>
@@ -630,7 +616,7 @@ export function CalendarPage() {
                     <span className={isToday ? "font-[800]" : "font-bold"}>{formatInTz(date, { day: "numeric" }, tz)}</span>
                   </p>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    Total: {dayTotal}
+                    Total: <span className="font-semibold">{confirmed}</span>/{activeTotal}
                   </p>
                 </div>
               );

@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api.js";
 import { PageHeader } from "../../components/shared/PageHeader.js";
-import { DataTable } from "../../components/shared/DataTable.js";
 import { LoadingSpinner } from "../../components/shared/LoadingSpinner.js";
 import { Badge } from "../../components/ui/badge.js";
 import { Button } from "../../components/ui/button.js";
@@ -11,7 +10,7 @@ import { Input } from "../../components/ui/input.js";
 import { Label } from "../../components/ui/label.js";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "../../components/ui/dialog.js";
 import { toast } from "../../hooks/use-toast.js";
-import { Plus, Pencil, Eye, EyeOff, X } from "lucide-react";
+import { Plus, Pencil, Eye, EyeOff, X, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useAuthStore } from "../../store/auth.js";
 
@@ -29,6 +28,8 @@ export function AdminUsersPage() {
   const [editForm, setEditForm] = useState({ name: "", email: "", password: "", role_id: "", is_active: true });
   const [showEditPassword, setShowEditPassword] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<null | { id: string; name: string }>(null);
+  const [sortKey, setSortKey] = useState<string | null>(null);
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
 
   const { data: users, isLoading } = useQuery({
     queryKey: ["admin-users"],
@@ -95,10 +96,41 @@ export function AdminUsersPage() {
     }
   }
 
+  function toggleSort(key: string) {
+    if (sortKey === key) {
+      setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    } else {
+      setSortKey(key);
+      setSortDir("asc");
+    }
+  }
+
+  function SortIcon({ col }: { col: string }) {
+    if (sortKey !== col) return <ArrowUpDown className="ml-1 inline h-3 w-3 opacity-40" />;
+    return sortDir === "asc"
+      ? <ArrowUp className="ml-1 inline h-3 w-3" />
+      : <ArrowDown className="ml-1 inline h-3 w-3" />;
+  }
+
+  function sortValue(row: Record<string, unknown>, key: string): string {
+    if (key === "role_name") return ((row.role as Record<string, unknown>)?.name as string ?? "").toLowerCase();
+    return (String(row[key] ?? "")).toLowerCase();
+  }
+
+  const rawUsers = (users?.data ?? []) as Array<{ id: string } & Record<string, unknown>>;
+  const sortedUsers = sortKey
+    ? [...rawUsers].sort((a, b) => {
+        const av = sortValue(a, sortKey);
+        const bv = sortValue(b, sortKey);
+        const cmp = av.localeCompare(bv);
+        return sortDir === "asc" ? cmp : -cmp;
+      })
+    : rawUsers;
+
   const columns = [
-    { key: "name", header: t("admin_users.name") },
-    { key: "email", header: t("admin_users.email") },
-    { key: "role_name", header: t("admin_users.role"), render: (r: Record<string, unknown>) => (r.role as Record<string, unknown>)?.name as string ?? "—" },
+    { key: "name", header: t("admin_users.name"), sortable: true },
+    { key: "email", header: t("admin_users.email"), sortable: true },
+    { key: "role_name", header: t("admin_users.role"), sortable: true, render: (r: Record<string, unknown>) => (r.role as Record<string, unknown>)?.name as string ?? "—" },
     { key: "is_active", header: t("common.status"), render: (r: Record<string, unknown>) => (
       <Badge variant={r.is_active ? "success" : "secondary"}>{r.is_active ? t("common.active") : t("common.inactive")}</Badge>
     )},
@@ -157,11 +189,43 @@ export function AdminUsersPage() {
       {isLoading ? (
         <LoadingSpinner />
       ) : (
-        <DataTable
-          columns={columns as never}
-          data={(users?.data ?? []) as Array<{ id: string } & Record<string, unknown>>}
-          emptyMessage={t("admin_users.empty")}
-        />
+        <div className="rounded-md border">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b bg-muted/50">
+                {columns.map((col) => (
+                  <th
+                    key={col.key}
+                    className={`px-4 py-3 text-left font-medium text-muted-foreground ${(col as { sortable?: boolean }).sortable ? "cursor-pointer select-none hover:text-foreground transition-colors" : ""}`}
+                    onClick={() => (col as { sortable?: boolean }).sortable && toggleSort(col.key)}
+                  >
+                    {col.header}
+                    {(col as { sortable?: boolean }).sortable && <SortIcon col={col.key} />}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {sortedUsers.length === 0 ? (
+                <tr>
+                  <td colSpan={columns.length} className="px-4 py-8 text-center text-muted-foreground">
+                    {t("admin_users.empty")}
+                  </td>
+                </tr>
+              ) : (
+                sortedUsers.map((row) => (
+                  <tr key={row.id} className="border-b last:border-0 transition-colors">
+                    {columns.map((col) => (
+                      <td key={col.key} className="px-4 py-3">
+                        {col.render ? col.render(row) : String(row[col.key] ?? "")}
+                      </td>
+                    ))}
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       )}
 
       <Dialog open={!!editUser} onOpenChange={(v) => { if (!v) { setEditUser(null); setShowEditPassword(false); } }}>

@@ -1,6 +1,30 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../lib/api.js";
 
+export function useCheckConflicts() {
+  return useMutation({
+    mutationFn: (params: { patient_id: string; date_time: string }) =>
+      api.get<Array<{ id: string; date_time: string; clinic: { name: string }; patient: { name: string } }>>(
+        `/appointments/check-conflicts?patient_id=${encodeURIComponent(params.patient_id)}&date_time=${encodeURIComponent(params.date_time)}`,
+      ),
+  });
+}
+
+export type InterpreterConflict = { id: string; date_time: string; duration_minutes: number; clinic_name: string };
+export type InterpreterConflictsMap = Record<string, InterpreterConflict[]>;
+
+export function useInterpreterConflicts(dateTime: string | undefined, durationMinutes: number | undefined, excludeAppointmentId?: string) {
+  const params = new URLSearchParams();
+  if (dateTime) params.set("date_time", dateTime);
+  if (durationMinutes) params.set("duration_minutes", String(durationMinutes));
+  if (excludeAppointmentId) params.set("exclude_appointment_id", excludeAppointmentId);
+  return useQuery({
+    queryKey: ["interpreter-conflicts", dateTime, durationMinutes, excludeAppointmentId],
+    queryFn: () => api.get<InterpreterConflictsMap>(`/appointments/interpreter-conflicts?${params.toString()}`),
+    enabled: !!dateTime && !!durationMinutes,
+  });
+}
+
 export function useAppointments(params?: Record<string, string>) {
   const query = new URLSearchParams(params).toString();
   return useQuery({

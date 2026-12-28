@@ -6,6 +6,7 @@
     "edit": "Editar",
     "create": "Crear",
     "confirm": "Confirmar",
+    "ok": "OK",
     "decline": "Rechazar",
     "loading": "Cargando...",
     "error": "Algo salió mal",
@@ -78,7 +79,9 @@
     "profile": "Perfil",
     "invoices": "Facturas",
     "alerts": "Alertas",
-    "earnings": "Ingresos"
+    "earnings": "Ingresos",
+    "more": "Más",
+    "admin": "Admin"
   },
   "auth": {
     "login": "Iniciar sesión",
@@ -487,6 +490,13 @@
     "not_completed": "No completadas",
     "duplicate": "Duplicar",
     "duplicate_title": "Duplicar cita",
+    "conflict_title": "Posible conflicto de horario",
+    "conflict_message": "El paciente: {{patient}} tiene una cita hoy en {{clinic}} {{time}}. Por favor asegúrese de que no haya conflicto.",
+    "conflict_confirm": "¿Desea continuar con la creación de esta cita?",
+    "existing_appointment": "Cita existente",
+    "interpreter_conflict_title": "Conflicto de horario del intérprete",
+    "interpreter_conflict_detail": "tiene una cita existente a las {{time}}, {{clinic}}.",
+    "interpreter_conflict_confirm": "¿Ofrecer la cita de todos modos?",
     "filter_interpreter": "Filtrar por intérprete",
     "same_physician": "¿Mismo médico?",
     "same_clinic": "¿Misma clínica?",

@@ -148,7 +148,13 @@ export function PatientsPage() {
           <div
             role="switch"
             aria-checked={showInactive}
-            onClick={() => { setShowInactive((v) => !v); setPage(1); }}
+            onClick={() => setSearchParams((prev) => {
+              const next = new URLSearchParams(prev);
+              const wasInactive = next.get("inactive") === "1";
+              if (wasInactive) next.delete("inactive"); else next.set("inactive", "1");
+              next.delete("page");
+              return next;
+            }, { replace: true })}
             className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus-visible:outline-none ${
               showInactive ? "bg-primary" : "bg-input"
             }`}

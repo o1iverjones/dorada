@@ -125,12 +125,16 @@ export async function createInterpreter(body: CreateInterpreterBody, organizatio
   const existing = await prisma.interpreter.findFirst({ where: { organization_id: organizationId, phone } });
   if (existing) throw new ConflictError("PHONE_ALREADY_EXISTS", "Phone number already registered");
 
-  const settings = await prisma.systemSettings.findUnique({ where: { organization_id: organizationId } });
+  const [settings, allCities] = await Promise.all([
+    prisma.systemSettings.findUnique({ where: { organization_id: organizationId } }),
+    prisma.city.findMany({ where: { organization_id: organizationId }, select: { name: true } }),
+  ]);
   const defaultRateQualified = Number(settings?.default_pay_rate_qualified ?? 30);
   const defaultRateCertified = Number(settings?.default_pay_rate_certified ?? 40);
   const defaultRate = body.type === "certified" || body.type === "qualified_and_certified"
     ? defaultRateCertified
     : defaultRateQualified;
+  const defaultCities = allCities.map((c) => c.name);
 
   return prisma.interpreter.create({
     data: {
@@ -155,7 +159,7 @@ export async function createInterpreter(body: CreateInterpreterBody, organizatio
       certificate_number: body.certificate_number ?? null,
       certificate_date: (body as Record<string, unknown>).certificate_date ? new Date((body as Record<string, unknown>).certificate_date as string) : null,
       zip_code: body.zip_code ?? null,
-      preferred_cities: body.preferred_cities ?? [],
+      preferred_cities: body.preferred_cities ?? defaultCities,
       ...(body.clinics_not_allowed?.length
         ? { clinics_not_allowed: { create: body.clinics_not_allowed.map((id) => ({ clinic_id: id })) } }
         : {}),

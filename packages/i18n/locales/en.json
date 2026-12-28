@@ -6,6 +6,7 @@
     "edit": "Edit",
     "create": "Create",
     "confirm": "Confirm",
+    "ok": "OK",
     "decline": "Decline",
     "loading": "Loading...",
     "error": "Something went wrong",
@@ -78,7 +79,9 @@
     "profile": "Profile",
     "invoices": "Invoices",
     "alerts": "Alerts",
-    "earnings": "Earnings"
+    "earnings": "Earnings",
+    "more": "More",
+    "admin": "Admin"
   },
   "auth": {
     "login": "Log in",
@@ -487,6 +490,13 @@
     "not_completed": "Not completed",
     "duplicate": "Duplicate",
     "duplicate_title": "Duplicate Appointment",
+    "conflict_title": "Possible Scheduling Conflict",
+    "conflict_message": "The patient: {{patient}} has an appointment today at {{clinic}} {{time}}. Please ensure they do not conflict.",
+    "conflict_confirm": "Would you like to proceed with creating this appointment?",
+    "existing_appointment": "Existing appt",
+    "interpreter_conflict_title": "Interpreter Scheduling Conflict",
+    "interpreter_conflict_detail": "has an existing appointment at {{time}}, {{clinic}}.",
+    "interpreter_conflict_confirm": "Offer appointment anyway?",
     "filter_interpreter": "Filter by interpreter",
     "same_physician": "Same physician?",
     "same_clinic": "Same clinic?",
