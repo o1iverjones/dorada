@@ -79,7 +79,9 @@
     "profile": "Perfil",
     "invoices": "Facturas",
     "alerts": "Alertas",
-    "earnings": "Ingresos"
+    "earnings": "Ingresos",
+    "more": "Más",
+    "admin": "Admin"
   },
   "auth": {
     "login": "Iniciar sesión",

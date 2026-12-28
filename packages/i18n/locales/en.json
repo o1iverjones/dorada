@@ -79,7 +79,9 @@
     "profile": "Profile",
     "invoices": "Invoices",
     "alerts": "Alerts",
-    "earnings": "Earnings"
+    "earnings": "Earnings",
+    "more": "More",
+    "admin": "Admin"
   },
   "auth": {
     "login": "Log in",
