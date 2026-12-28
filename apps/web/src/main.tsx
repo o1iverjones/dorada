@@ -9,6 +9,11 @@ import { Toaster } from "./components/ui/toaster.js";
 import "./lib/i18n.js";
 import "./index.css";
 
+const apiUrl = (import.meta.env.VITE_API_URL as string | undefined) ?? "";
+if (apiUrl.includes("api-dev") || window.location.hostname.includes("-dev")) {
+  document.documentElement.setAttribute("data-env", "dev");
+}
+
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>

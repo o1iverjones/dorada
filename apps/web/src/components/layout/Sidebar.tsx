@@ -84,6 +84,9 @@ export function Sidebar() {
         <div className="flex h-16 items-center gap-3 px-5">
           <img src="/fruta-dorada-illustrated3.png" alt="Dorada" className="h-9 w-9 rounded-full object-contain" />
           <span style={{ fontFamily: "PlanetComic, sans-serif", fontSize: "1.75rem" }} className="text-white">DORADA</span>
+          {document.documentElement.getAttribute("data-env") === "dev" && (
+            <span className="ml-auto rounded bg-white/20 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white/80">DEV</span>
+          )}
         </div>
         <div className="pb-3 -mt-1 text-center">
           <p className="text-xl font-semibold tabular-nums text-white leading-none">
