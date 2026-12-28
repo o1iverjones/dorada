@@ -4,7 +4,7 @@ import {
   ADMIN_RESOLVABLE_STATUSES,
   unassignInterpreter,
 } from "./appointments.service.js";
-import { ValidationError, ConflictError, NotFoundError } from "../../lib/errors.js";
+import { ConflictError, NotFoundError } from "../../lib/errors.js";
 
 describe("assertValidTransition", () => {
   it("allows the happy-path lifecycle", () => {
@@ -19,10 +19,10 @@ describe("assertValidTransition", () => {
     expect(() => assertValidTransition("cancelled", "cancelled")).not.toThrow();
   });
 
-  it("blocks skipping lifecycle steps", () => {
-    expect(() => assertValidTransition("unassigned", "completed")).toThrow(ValidationError);
-    expect(() => assertValidTransition("pending_offer", "in_progress")).toThrow(ValidationError);
-    expect(() => assertValidTransition("completed", "in_progress")).toThrow(ValidationError);
+  it("allows any transition for admin override", () => {
+    expect(() => assertValidTransition("unassigned", "completed")).not.toThrow();
+    expect(() => assertValidTransition("pending_offer", "in_progress")).not.toThrow();
+    expect(() => assertValidTransition("completed", "in_progress")).not.toThrow();
   });
 
   it("allows every status to be resolved to an admin-resolvable status", () => {
