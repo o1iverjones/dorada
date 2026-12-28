@@ -64,20 +64,6 @@ const BLOCK_COLORS = [
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const toDateStr = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-function startOfWeek(d: Date, tz: string): Date {
-  // Find the most-recent Monday in the org timezone.
-  // Using browser-local getDay() would give wrong results when the browser
-  // timezone differs from the org timezone.
-  const dowStr = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short" }).format(d);
-  const dowMap: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
-  const dow = dowMap[dowStr] ?? 1;
-  const daysBack = dow === 0 ? 6 : dow - 1; // Mon→0, Tue→1, …, Sun→6
-  const s = new Date(d);
-  s.setDate(s.getDate() - daysBack);
-  s.setHours(0, 0, 0, 0);
-  return s;
-}
-
 function isSameDay(a: Date, b: Date) {
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 }
@@ -95,7 +81,7 @@ export function CalendarPage() {
     () => new Date().toLocaleDateString("en-CA", { timeZone: tz }),
     [tz],
   );
-  // Convenience Date for places that need a Date object (kept for startOfWeek etc.)
+  // Convenience Date for places that need a Date object
   const today = useMemo(() => {
     const [y, m, d] = todayStr.split("-").map(Number);
     return new Date(y, m - 1, d);
@@ -152,7 +138,8 @@ export function CalendarPage() {
   const monthStart = `${year}-${pad(month + 1)}-01`;
   const monthEnd = `${year}-${pad(month + 1)}-${pad(lastDay.getDate())}`;
 
-  const weekStart = startOfWeek(currentDate, tz);
+  const weekStart = new Date(currentDate);
+  weekStart.setHours(0, 0, 0, 0);
   const weekEnd = new Date(weekStart);
   weekEnd.setDate(weekEnd.getDate() + 6);
   const weekDays = Array.from({ length: 7 }, (_, i) => {
