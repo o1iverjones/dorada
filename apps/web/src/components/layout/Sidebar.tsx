@@ -116,12 +116,14 @@ export function Sidebar() {
     { label: t("nav.insurance_companies"), to: "/insurance-companies", icon: Landmark, permission: "manage_clinics" },
   ];
 
+  const isSuperAdmin = roleName === "Super Admin";
+
   const adminItems: NavItem[] = [
     { label: t("nav.reports"), to: "/reports", icon: BarChart3, permission: "view_reports" },
     { label: t("nav.invoices"), to: "/invoices", icon: Receipt, permission: "manage_invoices", badge: pendingInvoices > 0 ? dot("bg-orange-500") : undefined },
     { label: t("nav.email_intake"), to: "/email-intake", icon: Mail, permission: "manage_appointments" },
     { label: t("nav.admin_users"), to: "/admin-users", icon: Users, permission: "manage_admin_users" },
-    { label: t("nav.settings"), to: "/settings", icon: Settings, permission: "manage_system_settings" },
+    ...(isSuperAdmin ? [{ label: t("nav.settings"), to: "/settings", icon: Settings }] : []),
   ];
 
   const filterByPermission = (items: NavItem[]) =>

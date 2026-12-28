@@ -71,7 +71,9 @@ export function DeactivateCard({ entity, id, isActive }: DeactivateCardProps) {
                   setDeactivateOpen(false);
                   const code = (err as { code?: string })?.code;
                   toast({
-                    title: code === "HAS_UPCOMING_APPOINTMENTS" ? t("status.deactivate_blocked") : t("common.error"),
+                    title: code === "HAS_UPCOMING_APPOINTMENTS"
+                      ? t("status.deactivate_blocked")
+                      : `${t("common.error")}${code ? ` (${code})` : ""}`,
                     variant: "destructive",
                   });
                 }
