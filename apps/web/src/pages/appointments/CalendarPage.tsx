@@ -93,8 +93,13 @@ export function CalendarPage() {
   function changeView(v: View) { localStorage.setItem("dorada_calendar_view", v); setView(v); }
   const [currentDate, setCurrentDate] = useState<Date>(() => {
     const stored = localStorage.getItem("dorada_calendar_date");
-    if (stored) { const d = new Date(stored); if (!isNaN(d.getTime())) return d; }
-    return new Date();
+    if (stored) {
+      const dateStr = new Date(stored).toLocaleDateString("en-CA", { timeZone: tz });
+      const [sy, sm, sd] = dateStr.split("-").map(Number);
+      const d = new Date(sy, sm - 1, sd);
+      if (!isNaN(d.getTime())) return d;
+    }
+    return today;
   });
   function changeDate(d: Date) { localStorage.setItem("dorada_calendar_date", d.toISOString()); setCurrentDate(d); }
   const [interpreterFilter, setInterpreterFilter] = useStickyState("dorada_cal_interpreter", "");
@@ -479,7 +484,7 @@ export function CalendarPage() {
               )}
             </div>
             <Button variant="outline" size="icon" className="h-8 w-8" onClick={next}><ChevronRight className="h-4 w-4" /></Button>
-            <Button variant="outline" size="sm" className="h-8" onClick={() => changeDate(new Date())}>{t("calendar.today")}</Button>
+            <Button variant="outline" size="sm" className="h-8" onClick={() => changeDate(today)}>{t("calendar.today")}</Button>
 
             <div className="w-px h-6 bg-border mx-1" />
             <Button onClick={() => navigate("/appointments/new")} className="h-8">
