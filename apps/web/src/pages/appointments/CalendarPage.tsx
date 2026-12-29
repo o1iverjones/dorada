@@ -73,15 +73,16 @@ export function CalendarPage() {
   const navigate = useNavigate();
   const tz = useOrgTimezone();
   const showLanguage = useShowLanguage();
-  // todayStr is the canonical "today" — the current date in the org timezone as
-  // "YYYY-MM-DD". All isToday checks compare cell dates in the same org timezone
-  // so the highlighted day always matches what formatInTz displays, regardless of
-  // the browser's local timezone.
-  const todayStr = useMemo(
-    () => new Date().toLocaleDateString("en-CA", { timeZone: tz }),
-    [tz],
-  );
-  // Convenience Date for places that need a Date object
+  const [todayStr, setTodayStr] = useState(() => new Date().toLocaleDateString("en-CA", { timeZone: tz }));
+  useEffect(() => {
+    const check = () => {
+      const now = new Date().toLocaleDateString("en-CA", { timeZone: tz });
+      setTodayStr((prev) => (prev !== now ? now : prev));
+    };
+    const id = setInterval(check, 60_000);
+    document.addEventListener("visibilitychange", check);
+    return () => { clearInterval(id); document.removeEventListener("visibilitychange", check); };
+  }, [tz]);
   const today = useMemo(() => {
     const [y, m, d] = todayStr.split("-").map(Number);
     return new Date(y, m - 1, d);
