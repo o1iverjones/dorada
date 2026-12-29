@@ -35,7 +35,7 @@ export const AppointmentStatusSchema = z.enum([
   "dr_speaks_es",
 ]);
 
-export const InterpreterTypeSchema = z.enum(["qualified", "certified", "qualified_and_certified"]);
+export const InterpreterTypeSchema = z.enum(["qualified", "certified"]);
 
 export const PayModelSchema = z.enum(["hourly", "flat", "flat_rate"]);
 

@@ -177,7 +177,6 @@ export function InterpreterDetailPage() {
                   >
                     <option value="qualified">{t("interpreters.qualified")}</option>
                     <option value="certified">{t("interpreters.certified")}</option>
-                    <option value="qualified_and_certified">{t("interpreters.qualified_and_certified")}</option>
                   </select>
                 </div>
               </div>
@@ -215,13 +214,12 @@ export function InterpreterDetailPage() {
                     onChange={(e) => setEditForm(s => ({ ...s, pay_rate: parseFloat(e.target.value) }))}
                   />
                 </div>
-                {/* Pay rate Certified — enabled for certified and qualified_and_certified */}
-                <div className={`space-y-1 ${editForm.type !== "certified" && editForm.type !== "qualified_and_certified" ? "opacity-40 pointer-events-none select-none" : ""}`}>
+                <div className={`space-y-1 ${editForm.type !== "certified" ? "opacity-40 pointer-events-none select-none" : ""}`}>
                   <Label>{t("interpreters.pay_rate_certified")}</Label>
                   <Input
                     type="number"
                     step="0.01"
-                    disabled={editForm.type !== "certified" && editForm.type !== "qualified_and_certified"}
+                    disabled={editForm.type !== "certified"}
                     value={editForm.pay_rate_certified as number ?? ""}
                     onChange={(e) => setEditForm(s => ({ ...s, pay_rate_certified: parseFloat(e.target.value) }))}
                   />
@@ -238,7 +236,7 @@ export function InterpreterDetailPage() {
             ) : (
               <>
                 <Field label={t("interpreters.pay_rate_qualified")} value={interp.pay_rate ? `$${interp.pay_rate}/hr` : t("interpreters.default_rate")} />
-                {(interp.type === "certified" || interp.type === "qualified_and_certified") && (
+                {interp.type === "certified" && (
                   <Field label={t("interpreters.pay_rate_certified")} value={interp.pay_rate_certified ? `$${interp.pay_rate_certified}/hr` : t("interpreters.default_rate")} />
                 )}
                 <Field label={t("interpreters.payment_method")} value={interp.payment_method as string ?? "—"} />
@@ -460,7 +458,7 @@ export function InterpreterDetailPage() {
         {/* Use editForm.type in edit mode so the card activates immediately when the user changes type */}
         {(() => {
           const activeType = (editing ? editForm.type : interp.type) as string;
-          const isCertifiedType = activeType === "certified" || activeType === "qualified_and_certified";
+          const isCertifiedType = activeType === "certified";
           return (
             <Card className={!isCertifiedType ? "opacity-40 pointer-events-none select-none" : ""}>
               <CardHeader>

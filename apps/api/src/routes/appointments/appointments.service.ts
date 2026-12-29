@@ -834,7 +834,7 @@ export async function offerAppointment(
     if (alreadyOffered.has(interpreter.id)) continue;
 
     const requiredType = appt!.interpreter_type_required.toLowerCase();
-    const eligible = interpreter.type === "certified" || interpreter.type === "qualified_and_certified" || requiredType === "qualified";
+    const eligible = interpreter.type === "certified" || requiredType === "qualified";
     if (!eligible) {
       throw new ValidationError("INTERPRETER_NOT_ELIGIBLE", `Interpreter ${interpreter.name} is qualified-only and cannot be assigned to a certified appointment`);
     }

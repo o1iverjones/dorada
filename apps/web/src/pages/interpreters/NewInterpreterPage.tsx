@@ -21,7 +21,7 @@ const schema = z.object({
   name: z.string().min(1),
   phone: z.string().min(1),
   email: z.string().email().optional().or(z.literal("")),
-  type: z.enum(["qualified", "certified", "qualified_and_certified"]),
+  type: z.enum(["qualified", "certified"]),
   languages: z.array(z.string()).min(1),
   address_line1: z.string().optional(),
   address_line2: z.string().optional(),
@@ -61,7 +61,7 @@ export function NewInterpreterPage() {
   const selectedLangs = watch("languages") ?? [];
   const preferredCities = watch("preferred_cities") ?? [];
   const watchedType = watch("type");
-  const isCertifiedType = watchedType === "certified" || watchedType === "qualified_and_certified";
+  const isCertifiedType = watchedType === "certified";
   const [cityInput, setCityInput] = useState("");
 
   function addCity() {
@@ -128,7 +128,6 @@ export function NewInterpreterPage() {
                   <SelectContent>
                     <SelectItem value="qualified">{t("interpreters.qualified")}</SelectItem>
                     <SelectItem value="certified">{t("interpreters.certified")}</SelectItem>
-                    <SelectItem value="qualified_and_certified">{t("interpreters.qualified_and_certified")}</SelectItem>
                   </SelectContent>
                 </Select>
               )} />

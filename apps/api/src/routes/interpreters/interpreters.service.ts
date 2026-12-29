@@ -131,9 +131,7 @@ export async function createInterpreter(body: CreateInterpreterBody, organizatio
   ]);
   const defaultRateQualified = Number(settings?.default_pay_rate_qualified ?? 30);
   const defaultRateCertified = Number(settings?.default_pay_rate_certified ?? 40);
-  const defaultRate = body.type === "certified" || body.type === "qualified_and_certified"
-    ? defaultRateCertified
-    : defaultRateQualified;
+  const defaultRate = body.type === "certified" ? defaultRateCertified : defaultRateQualified;
   const defaultCities = allCities.map((c) => c.name);
 
   return prisma.interpreter.create({
