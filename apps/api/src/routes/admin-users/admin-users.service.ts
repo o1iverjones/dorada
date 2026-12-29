@@ -38,7 +38,7 @@ export async function createUser(
     roleId = defaultRole.id;
   }
 
-  // Roles that include manage_system_settings can only be assigned by Super Admins
+  // Roles that include manage_system_settings can only be assigned by Admins
   const targetRole = await prisma.role.findUnique({
     where: { id: roleId },
     include: { permissions: true },
@@ -48,7 +48,7 @@ export async function createUser(
   }
   const targetIsElevated = targetRole.permissions.some((p) => p.permission === "manage_system_settings");
   if (targetIsElevated && !creatorPermissions.includes("manage_system_settings")) {
-    throw new ForbiddenError("FORBIDDEN", "Only Super Admins can assign the Super Admin role");
+    throw new ForbiddenError("FORBIDDEN", "Only Admins can assign the Admin role");
   }
 
   const password_hash = await bcrypt.hash(body.password, 12);
@@ -89,10 +89,10 @@ export async function updateUser(
   });
   if (!user || user.organization_id !== organizationId) throw new NotFoundError("NOT_FOUND", "User not found");
 
-  // Non-super-admins cannot edit a Super Admin user
+  // Non-admins cannot edit an Admin user
   const targetIsElevated = user.role.permissions.some((p) => p.permission === "manage_system_settings");
   if (targetIsElevated && !actorPermissions.includes("manage_system_settings")) {
-    throw new ForbiddenError("FORBIDDEN", "Only Super Admins can edit Super Admin users");
+    throw new ForbiddenError("FORBIDDEN", "Only Admins can edit Admin users");
   }
 
   if (body.role_id && body.role_id !== user.role_id) {
@@ -100,7 +100,7 @@ export async function updateUser(
     if (!targetRole || targetRole.organization_id !== organizationId) throw new NotFoundError("ROLE_NOT_FOUND", "Role not found");
     const newRoleElevated = targetRole.permissions.some((p) => p.permission === "manage_system_settings");
     if (newRoleElevated && !actorPermissions.includes("manage_system_settings")) {
-      throw new ForbiddenError("FORBIDDEN", "Only Super Admins can assign the Super Admin role");
+      throw new ForbiddenError("FORBIDDEN", "Only Admins can assign the Admin role");
     }
   }
 
@@ -166,7 +166,7 @@ export async function deleteUser(
 
   const targetIsElevated = user.role.permissions.some((p) => p.permission === "manage_system_settings");
   if (targetIsElevated && !actorPermissions.includes("manage_system_settings")) {
-    throw new ForbiddenError("FORBIDDEN", "Only Super Admins can delete Super Admin users");
+    throw new ForbiddenError("FORBIDDEN", "Only Admins can delete Admin users");
   }
 
   await prisma.$transaction([

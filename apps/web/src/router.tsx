@@ -180,11 +180,11 @@ export const router: ReturnType<typeof createBrowserRouter> = createBrowserRoute
       },
       {
         path: "settings",
-        element: <RoleGuard roles={["Super Admin"]}><SettingsPage /></RoleGuard>,
+        element: <RoleGuard roles={["Admin"]}><SettingsPage /></RoleGuard>,
       },
       {
         path: "settings/localization",
-        element: <RoleGuard roles={["Super Admin"]}><LocalizationPage /></RoleGuard>,
+        element: <RoleGuard roles={["Admin"]}><LocalizationPage /></RoleGuard>,
       },
       {
         path: "invoices",

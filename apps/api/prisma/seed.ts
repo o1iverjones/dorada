@@ -18,13 +18,13 @@ async function main() {
 
   console.log(`Organization: ${org.name} (${org.id})`);
 
-  // ── Super Admin role ───────────────────────────────────────────────────────
+  // ── Admin role (top-level, was "Super Admin") ──────────────────────────────
   const superAdminRole = await prisma.role.upsert({
-    where: { organization_id_name: { organization_id: org.id, name: "Super Admin" } },
+    where: { organization_id_name: { organization_id: org.id, name: "Admin" } },
     update: {},
     create: {
       organization_id: org.id,
-      name: "Super Admin",
+      name: "Admin",
       is_system: true,
       permissions: {
         create: [
@@ -42,23 +42,23 @@ async function main() {
 
   console.log(`Role: ${superAdminRole.name} (${superAdminRole.id})`);
 
-  // ── Admin role ─────────────────────────────────────────────────────────────
+  // ── Manager role (was "Admin") ──────────────────────────────────────────────
   const adminRolePerms = ["manage_interpreters", "manage_clinics", "manage_admin_users", "view_reports", "manage_appointments", "manage_invoices"];
   const adminRole = await prisma.role.upsert({
-    where: { organization_id_name: { organization_id: org.id, name: "Admin" } },
+    where: { organization_id_name: { organization_id: org.id, name: "Manager" } },
     update: { is_system: true },
-    create: { organization_id: org.id, name: "Admin", is_system: true },
+    create: { organization_id: org.id, name: "Manager", is_system: true },
   });
   await prisma.rolePermission.deleteMany({ where: { role_id: adminRole.id } });
   await prisma.rolePermission.createMany({ data: adminRolePerms.map((p) => ({ role_id: adminRole.id, permission: p as never })) });
   console.log(`Role: ${adminRole.name} (${adminRole.id})`);
 
-  // ── Supervisor role ────────────────────────────────────────────────────────
+  // ── Operations role (was "Supervisor") ──────────────────────────────────────
   const supervisorRolePerms = ["manage_appointments", "view_reports"];
   const supervisorRole = await prisma.role.upsert({
-    where: { organization_id_name: { organization_id: org.id, name: "Supervisor" } },
+    where: { organization_id_name: { organization_id: org.id, name: "Operations" } },
     update: { is_system: true },
-    create: { organization_id: org.id, name: "Supervisor", is_system: true },
+    create: { organization_id: org.id, name: "Operations", is_system: true },
   });
   await prisma.rolePermission.deleteMany({ where: { role_id: supervisorRole.id } });
   await prisma.rolePermission.createMany({ data: supervisorRolePerms.map((p) => ({ role_id: supervisorRole.id, permission: p as never })) });

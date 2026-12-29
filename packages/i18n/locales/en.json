@@ -904,7 +904,7 @@
   },
   "settings": {
     "title": "System settings",
-    "super_admin_options": "Super Admin options",
+    "super_admin_options": "Admin options",
     "allow_manual_confirm": "Allow manual interpreter confirmation",
     "allow_manual_confirm_description": "Enables admins to manually assign and confirm an interpreter from the appointment page without requiring the interpreter to accept via the mobile app. Intended for testing — disable in production.",
     "show_language": "Show language fields",

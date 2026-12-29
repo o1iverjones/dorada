@@ -904,7 +904,7 @@
   },
   "settings": {
     "title": "Configuración del sistema",
-    "super_admin_options": "Opciones de Super Admin",
+    "super_admin_options": "Opciones de Admin",
     "allow_manual_confirm": "Permitir confirmación manual de intérprete",
     "allow_manual_confirm_description": "Permite a los administradores asignar y confirmar manualmente un intérprete desde la página de la cita sin que el intérprete acepte por la app móvil. Destinado a pruebas — desactivar en producción.",
     "show_language": "Mostrar campos de idioma",
