@@ -128,6 +128,19 @@ async function main() {
     }
   }
 
+  // ── Appointment activity types ──────────────────────────────────────────────
+  for (const name of [
+    "In Person", "Telemed", "QME", "PT", "Acu", "Chiro", "Psy",
+    "Follow Up", "New PT", "Private", "2 Hrs Appt",
+  ]) {
+    const existing = await prisma.appointmentActivityType.findFirst({
+      where: { organization_id: org.id, name },
+    });
+    if (!existing) {
+      await prisma.appointmentActivityType.create({ data: { organization_id: org.id, name } });
+    }
+  }
+
   // ── Sample clinic ──────────────────────────────────────────────────────────
   const clinic = await prisma.clinic.upsert({
     where: { id: "00000000-0000-0000-0000-000000000001" },

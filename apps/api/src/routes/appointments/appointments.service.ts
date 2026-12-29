@@ -110,6 +110,7 @@ export async function listAppointments(query: AppointmentListQuery, organization
     orderBy: { date_time: "asc" },
     include: {
       type: true,
+      activityType: { select: { id: true, name: true } },
       interpreter: { select: { id: true, name: true, profile_picture_url: true, pay_rate: true } },
       clinic: { select: { id: true, name: true } },
       agency: { select: { id: true, name: true } },
@@ -140,6 +141,7 @@ export async function getAppointment(id: string, organizationId: string, prisma:
     where: { id },
     include: {
       type: true,
+      activityType: { select: { id: true, name: true } },
       interpreter: { select: { id: true, name: true, certificate_number: true, pay_rate: true } },
       interpreter_b: { select: { id: true, name: true, certificate_number: true, pay_rate: true } },
       clinic: { select: { id: true, name: true, address: true, parking: true, phone: true } },
@@ -306,6 +308,7 @@ export async function createAppointment(
       language: body.language,
       interpreter_type_required: body.interpreter_type_required,
       appointment_type: body.appointment_type ?? null,
+      appointment_activity_type_id: body.appointment_activity_type_id ?? null,
       clinic_id: body.clinic_id,
       agency_id: body.agency_id,
       patient_id: body.patient_id,
@@ -321,6 +324,7 @@ export async function createAppointment(
     },
     include: {
       type: true,
+      activityType: { select: { id: true, name: true } },
       interpreter: { select: { id: true, name: true } },
       clinic: { select: { id: true, name: true } },
       agency: { select: { id: true, name: true } },
@@ -428,6 +432,7 @@ export async function updateAppointment(
       ...(body.language ? { language: body.language } : {}),
       ...(body.interpreter_type_required ? { interpreter_type_required: body.interpreter_type_required } : {}),
       ...(body.appointment_type !== undefined ? { appointment_type: body.appointment_type ?? null } : {}),
+      ...(body.appointment_activity_type_id !== undefined ? { appointment_activity_type_id: body.appointment_activity_type_id ?? null } : {}),
       ...(body.clinic_id ? { clinic_id: body.clinic_id } : {}),
       ...(body.agency_id ? { agency_id: body.agency_id } : {}),
       ...(body.patient_id ? { patient_id: body.patient_id } : {}),
@@ -442,6 +447,7 @@ export async function updateAppointment(
     },
     include: {
       type: true,
+      activityType: { select: { id: true, name: true } },
       interpreter: { select: { id: true, name: true } },
       clinic: { select: { id: true, name: true } },
       agency: { select: { id: true, name: true } },

@@ -3,6 +3,8 @@ import {
   UpdateSystemSettingsBodySchema,
   CreateAppointmentTypeBodySchema,
   UpdateAppointmentTypeBodySchema,
+  CreateAppointmentActivityTypeBodySchema,
+  UpdateAppointmentActivityTypeBodySchema,
   UpdateLanguageListBodySchema,
   UpdateLocalizationStringsBodySchema,
 } from "@dorada/types";
@@ -11,7 +13,8 @@ import { requirePermission } from "../../middleware/rbac.js";
 import type { JwtPayload } from "../../middleware/auth.js";
 import {
   getSettings, updateSettings, createAppointmentType, updateAppointmentType,
-  deactivateAppointmentType, updateLanguages, getLocalizationStrings, updateLocalizationStrings,
+  deactivateAppointmentType, createAppointmentActivityType, updateAppointmentActivityType,
+  deactivateAppointmentActivityType, updateLanguages, getLocalizationStrings, updateLocalizationStrings,
   listInterpreterRates, createInterpreterRate, deleteInterpreterRate,
   listReminderConfigs, createReminderConfig, updateReminderConfig, deleteReminderConfig,
 } from "./settings.service.js";
@@ -47,6 +50,26 @@ export default async function settingsRoutes(fastify: FastifyInstance) {
     const { id } = req.params as { id: string };
     const payload = req.user as JwtPayload;
     await deactivateAppointmentType(id, payload.organization_id, fastify.prisma);
+    return reply.status(204).send();
+  });
+
+  fastify.post("/activity-types", { preHandler }, async (req, reply) => {
+    const body = CreateAppointmentActivityTypeBodySchema.parse(req.body);
+    const payload = req.user as JwtPayload;
+    return reply.status(201).send(await createAppointmentActivityType(body, payload.organization_id, fastify.prisma));
+  });
+
+  fastify.patch("/activity-types/:id", { preHandler }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = UpdateAppointmentActivityTypeBodySchema.parse(req.body);
+    const payload = req.user as JwtPayload;
+    return reply.send(await updateAppointmentActivityType(id, body, payload.organization_id, fastify.prisma));
+  });
+
+  fastify.delete("/activity-types/:id", { preHandler }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const payload = req.user as JwtPayload;
+    await deactivateAppointmentActivityType(id, payload.organization_id, fastify.prisma);
     return reply.status(204).send();
   });
 

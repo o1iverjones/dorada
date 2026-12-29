@@ -31,7 +31,7 @@ const schema = z.object({
   type_id: z.string().min(1),
   language: z.string().min(1),
   interpreter_type_required: z.enum(["certified", "qualified"]),
-  appointment_type: z.enum(["in_person", "telemed", "qme", "pt"]).nullish(),
+  appointment_activity_type_id: z.string().uuid().nullish(),
   clinic_id: z.string().min(1),
   agency_id: z.string().min(1),
   patient_id: z.string().min(1),
@@ -87,6 +87,7 @@ export function NewAppointmentPage() {
 
   const apptTypes = ((settings as Record<string, unknown> | undefined)?.appointment_types ?? []) as Array<{ id: string; name: string }>;
   const certQualTypes = apptTypes.filter((ty) => ty.name === "Certified" || ty.name === "Qualified");
+  const activityTypes = ((settings as Record<string, unknown> | undefined)?.appointment_activity_types ?? []) as Array<{ id: string; name: string }>;
   const interpreterRates = ratesData?.data ?? [];
 
   const clinicOptions = ((clinics?.data ?? []) as Array<{ id: string; name: string; is_active?: boolean }>)
@@ -201,17 +202,16 @@ export function NewAppointmentPage() {
             </div>
 
             <FormField label={t("appointments.appointment_type")}>
-              <Controller name="appointment_type" control={control} render={({ field }) => (
+              <Controller name="appointment_activity_type_id" control={control} render={({ field }) => (
                 <select
                   className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                   value={field.value ?? ""}
                   onChange={(e) => field.onChange(e.target.value || null)}
                 >
                   <option value="">{t("common.select")}</option>
-                  <option value="in_person">{t("appointments.appointment_type_in_person")}</option>
-                  <option value="telemed">{t("appointments.appointment_type_telemed")}</option>
-                  <option value="qme">{t("appointments.appointment_type_qme")}</option>
-                  <option value="pt">{t("appointments.appointment_type_pt")}</option>
+                  {activityTypes.map((at) => (
+                    <option key={at.id} value={at.id}>{at.name}</option>
+                  ))}
                 </select>
               )} />
             </FormField>

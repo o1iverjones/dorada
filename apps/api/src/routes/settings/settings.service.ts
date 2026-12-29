@@ -3,16 +3,22 @@ import type {
   UpdateSystemSettingsBody,
   CreateAppointmentTypeBody,
   UpdateAppointmentTypeBody,
+  CreateAppointmentActivityTypeBody,
+  UpdateAppointmentActivityTypeBody,
   UpdateLanguageListBody,
   UpdateLocalizationStringsBody,
 } from "@dorada/types";
 import { NotFoundError, ConflictError } from "../../lib/errors.js";
 
 export async function getSettings(organizationId: string, prisma: PrismaClient) {
-  const [settings, languages, appointmentTypes] = await Promise.all([
+  const [settings, languages, appointmentTypes, activityTypes] = await Promise.all([
     prisma.systemSettings.findUnique({ where: { organization_id: organizationId } }),
     prisma.organizationLanguage.findMany({ where: { organization_id: organizationId }, orderBy: { name: "asc" } }),
     prisma.appointmentType.findMany({
+      where: { organization_id: organizationId, is_active: true },
+      orderBy: { name: "asc" },
+    }),
+    prisma.appointmentActivityType.findMany({
       where: { organization_id: organizationId, is_active: true },
       orderBy: { name: "asc" },
     }),
@@ -41,6 +47,7 @@ export async function getSettings(organizationId: string, prisma: PrismaClient) 
     contact_phone: settings?.contact_phone ?? null,
     languages,
     appointment_types: appointmentTypes,
+    appointment_activity_types: activityTypes,
   };
 }
 
@@ -133,6 +140,32 @@ export async function deactivateAppointmentType(id: string, organizationId: stri
   if (upcoming > 0) throw new ConflictError("HAS_UPCOMING_APPOINTMENTS", "Type has upcoming appointments");
 
   await prisma.appointmentType.update({ where: { id }, data: { is_active: false } });
+}
+
+export async function createAppointmentActivityType(body: CreateAppointmentActivityTypeBody, organizationId: string, prisma: PrismaClient) {
+  return prisma.appointmentActivityType.create({
+    data: { organization_id: organizationId, name: body.name },
+  });
+}
+
+export async function updateAppointmentActivityType(
+  id: string,
+  body: UpdateAppointmentActivityTypeBody,
+  organizationId: string,
+  prisma: PrismaClient,
+) {
+  const at = await prisma.appointmentActivityType.findUnique({ where: { id } });
+  if (!at || at.organization_id !== organizationId) throw new NotFoundError("ACTIVITY_TYPE_NOT_FOUND", "Not found");
+  return prisma.appointmentActivityType.update({
+    where: { id },
+    data: { ...(body.name ? { name: body.name } : {}) },
+  });
+}
+
+export async function deactivateAppointmentActivityType(id: string, organizationId: string, prisma: PrismaClient) {
+  const at = await prisma.appointmentActivityType.findUnique({ where: { id } });
+  if (!at || at.organization_id !== organizationId) throw new NotFoundError("ACTIVITY_TYPE_NOT_FOUND", "Not found");
+  await prisma.appointmentActivityType.update({ where: { id }, data: { is_active: false } });
 }
 
 export async function updateLanguages(body: UpdateLanguageListBody, organizationId: string, prisma: PrismaClient) {

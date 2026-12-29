@@ -38,6 +38,7 @@ model Organization {
   patient_notes              PatientNote[]
   interpreter_notes          InterpreterNote[]
   appointment_types          AppointmentType[]
+  appointment_activity_types AppointmentActivityType[]
   languages            OrganizationLanguage[]
   locale_strings       LocaleString[]
   system_settings      SystemSettings?
@@ -478,6 +479,20 @@ model AppointmentType {
   @@map("appointment_types")
 }
 
+model AppointmentActivityType {
+  id              String   @id @default(uuid())
+  organization_id String
+  name            String
+  is_active       Boolean  @default(true)
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  organization Organization  @relation(fields: [organization_id], references: [id])
+  appointments Appointment[]
+
+  @@map("appointment_activity_types")
+}
+
 model Appointment {
   id                         String    @id @default(uuid())
   organization_id            String
@@ -490,6 +505,7 @@ model Appointment {
   language                   String
   interpreter_type_required  String
   appointment_type           String?
+  appointment_activity_type_id String?
   interpreter_id             String?
   clinic_id                  String
   agency_id        String
@@ -521,6 +537,7 @@ model Appointment {
 
   organization       Organization       @relation(fields: [organization_id], references: [id])
   type               AppointmentType    @relation(fields: [type_id], references: [id])
+  activityType       AppointmentActivityType? @relation(fields: [appointment_activity_type_id], references: [id])
   interpreter        Interpreter?       @relation("AssignedInterpreter", fields: [interpreter_id], references: [id])
   interpreter_b      Interpreter?       @relation("InterpreterB", fields: [interpreter_b_id], references: [id])
   clinic             Clinic             @relation(fields: [clinic_id], references: [id])
@@ -545,6 +562,7 @@ model Appointment {
   @@index([patient_id])
   @@index([agency_id])
   @@index([type_id])
+  @@index([appointment_activity_type_id])
   @@map("appointments")
 }
 
