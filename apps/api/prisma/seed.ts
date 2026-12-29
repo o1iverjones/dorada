@@ -54,7 +54,7 @@ async function main() {
   console.log(`Role: ${adminRole.name} (${adminRole.id})`);
 
   // ── Operations role (was "Supervisor") ──────────────────────────────────────
-  const supervisorRolePerms = ["manage_appointments", "view_reports"];
+  const supervisorRolePerms = ["manage_appointments", "view_reports", "manage_clinics"];
   const supervisorRole = await prisma.role.upsert({
     where: { organization_id_name: { organization_id: org.id, name: "Operations" } },
     update: { is_system: true },
