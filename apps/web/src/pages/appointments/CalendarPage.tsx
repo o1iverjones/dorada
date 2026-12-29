@@ -73,18 +73,19 @@ export function CalendarPage() {
   const navigate = useNavigate();
   const tz = useOrgTimezone();
   const showLanguage = useShowLanguage();
-  // todayStr is the canonical "today" — the current date in the org timezone as
-  // "YYYY-MM-DD". All isToday checks compare cell dates in the same org timezone
-  // so the highlighted day always matches what formatInTz displays, regardless of
-  // the browser's local timezone.
-  const todayStr = useMemo(
-    () => new Date().toLocaleDateString("en-CA", { timeZone: tz }),
-    [tz],
-  );
-  // Convenience Date for places that need a Date object
+  const [todayStr, setTodayStr] = useState(() => new Date().toLocaleDateString("en-CA", { timeZone: tz }));
+  useEffect(() => {
+    const check = () => {
+      const now = new Date().toLocaleDateString("en-CA", { timeZone: tz });
+      setTodayStr((prev) => (prev !== now ? now : prev));
+    };
+    const id = setInterval(check, 60_000);
+    document.addEventListener("visibilitychange", check);
+    return () => { clearInterval(id); document.removeEventListener("visibilitychange", check); };
+  }, [tz]);
   const today = useMemo(() => {
     const [y, m, d] = todayStr.split("-").map(Number);
-    return new Date(y, m - 1, d);
+    return new Date(y, m - 1, d, 12);
   }, [todayStr]);
   const [view, setView] = useState<View>(() => {
     const stored = localStorage.getItem("dorada_calendar_view");
@@ -93,8 +94,13 @@ export function CalendarPage() {
   function changeView(v: View) { localStorage.setItem("dorada_calendar_view", v); setView(v); }
   const [currentDate, setCurrentDate] = useState<Date>(() => {
     const stored = localStorage.getItem("dorada_calendar_date");
-    if (stored) { const d = new Date(stored); if (!isNaN(d.getTime())) return d; }
-    return new Date();
+    if (stored) {
+      const dateStr = new Date(stored).toLocaleDateString("en-CA", { timeZone: tz });
+      const [sy, sm, sd] = dateStr.split("-").map(Number);
+      const d = new Date(sy, sm - 1, sd, 12);
+      if (!isNaN(d.getTime())) return d;
+    }
+    return today;
   });
   function changeDate(d: Date) { localStorage.setItem("dorada_calendar_date", d.toISOString()); setCurrentDate(d); }
   const [interpreterFilter, setInterpreterFilter] = useStickyState("dorada_cal_interpreter", "");
@@ -140,7 +146,7 @@ export function CalendarPage() {
 
   const weekStartStr = currentDate.toLocaleDateString("en-CA", { timeZone: tz });
   const [wsY, wsM, wsD] = weekStartStr.split("-").map(Number);
-  const weekStart = new Date(wsY, wsM - 1, wsD);
+  const weekStart = new Date(wsY, wsM - 1, wsD, 12);
   const weekEnd = new Date(weekStart);
   weekEnd.setDate(weekEnd.getDate() + 6);
   const weekDays = Array.from({ length: 7 }, (_, i) => {
@@ -234,12 +240,12 @@ export function CalendarPage() {
   // ── Navigation ─────────────────────────────────────────────────────────────
 
   function prev() {
-    if (view === "month") changeDate(new Date(year, month - 1, 1));
+    if (view === "month") changeDate(new Date(year, month - 1, 1, 12));
     else if (view === "week") { const d = new Date(currentDate); d.setDate(d.getDate() - 7); changeDate(d); }
     else { const d = new Date(currentDate); d.setDate(d.getDate() - 1); changeDate(d); }
   }
   function next() {
-    if (view === "month") changeDate(new Date(year, month + 1, 1));
+    if (view === "month") changeDate(new Date(year, month + 1, 1, 12));
     else if (view === "week") { const d = new Date(currentDate); d.setDate(d.getDate() + 7); changeDate(d); }
     else { const d = new Date(currentDate); d.setDate(d.getDate() + 1); changeDate(d); }
   }
@@ -471,7 +477,7 @@ export function CalendarPage() {
                   onDrillMonthChange={setPickerDrillMonth}
                   onYearChange={setPickerYear}
                   onSelect={(y, m, d) => {
-                    changeDate(new Date(y, m, d));
+                    changeDate(new Date(y, m, d, 12));
                     setDatePickerOpen(false);
                   }}
                   onClose={() => setDatePickerOpen(false)}
@@ -479,7 +485,7 @@ export function CalendarPage() {
               )}
             </div>
             <Button variant="outline" size="icon" className="h-8 w-8" onClick={next}><ChevronRight className="h-4 w-4" /></Button>
-            <Button variant="outline" size="sm" className="h-8" onClick={() => changeDate(new Date())}>{t("calendar.today")}</Button>
+            <Button variant="outline" size="sm" className="h-8" onClick={() => changeDate(today)}>{t("calendar.today")}</Button>
 
             <div className="w-px h-6 bg-border mx-1" />
             <Button onClick={() => navigate("/appointments/new")} className="h-8">

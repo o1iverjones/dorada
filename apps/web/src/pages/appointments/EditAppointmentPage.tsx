@@ -29,10 +29,10 @@ const LANGUAGES = ["Spanish", "French", "Tagalog", "Russian", "Mandarin"];
 const schema = z.object({
   date_time: z.string().min(1),
   duration_minutes: z.coerce.number().min(15),
-  type_id: z.string().min(1),
+  certification_id: z.string().min(1),
   language: z.string().min(1),
   interpreter_type_required: z.enum(["certified", "qualified"]),
-  appointment_type: z.enum(["in_person", "telemed", "qme", "pt"]).nullish(),
+  appointment_activity_type_id: z.string().uuid().nullish(),
   clinic_id: z.string().min(1),
   agency_id: z.string().min(1),
   patient_id: z.string().min(1),
@@ -74,8 +74,9 @@ export function EditAppointmentPage() {
   const [pendingAgencyId, setPendingAgencyId] = useState<string | null>(null);
   const { data: clinicDoctors } = useClinicDoctors(selectedClinicId);
 
-  const apptTypes = ((settings as Record<string, unknown> | undefined)?.appointment_types ?? []) as Array<{ id: string; name: string }>;
-  const certQualTypes = apptTypes.filter((ty) => ty.name === "Certified" || ty.name === "Qualified");
+  const certifications = ((settings as Record<string, unknown> | undefined)?.certifications ?? []) as Array<{ id: string; name: string }>;
+  const certQualTypes = certifications.filter((c) => c.name === "Certified" || c.name === "Qualified");
+  const activityTypes = ((settings as Record<string, unknown> | undefined)?.appointment_activity_types ?? []) as Array<{ id: string; name: string }>;
   const interpreterRates = ratesData?.data ?? [];
 
   const clinicOptions = ((clinics?.data ?? []) as Array<{ id: string; name: string }>).map((c) => ({ value: c.id, label: c.name }));
@@ -101,10 +102,10 @@ export function EditAppointmentPage() {
     reset({
       date_time: toTzDateTimeInput(a.date_time as string, tz),
       duration_minutes: a.duration_minutes as number,
-      type_id: (a.type as Record<string, unknown>)?.id as string,
+      certification_id: (a.certification as Record<string, unknown>)?.id as string,
       language: a.language as string,
       interpreter_type_required: a.interpreter_type_required as "certified" | "qualified",
-      appointment_type: (a.appointment_type as string | null) as "in_person" | "telemed" | "qme" | "pt" | null ?? null,
+      appointment_activity_type_id: (a.appointment_activity_type_id as string | null) ?? null,
       clinic_id: clinicId,
       agency_id: (a.agency as Record<string, unknown>)?.id as string,
       patient_id: (a.patient as Record<string, unknown>)?.id as string,
@@ -121,7 +122,7 @@ export function EditAppointmentPage() {
     try {
       await update.mutateAsync({
         ...data,
-        appointment_type: data.appointment_type || null,
+        appointment_activity_type_id: data.appointment_activity_type_id || null,
         date_time: fromTzDateTimeInput(data.date_time, tz),
         pre_auth_mileage: Math.round(data.pre_auth_mileage),
         referring_physician: data.referring_physician || undefined,
@@ -159,8 +160,8 @@ export function EditAppointmentPage() {
 
             <div className="space-y-2">
               <Label>{t("appointments.type")}</Label>
-              {errors.type_id && <p className="text-sm text-destructive">{errors.type_id.message}</p>}
-              <Controller name="type_id" control={control} render={({ field }) => (
+              {errors.certification_id && <p className="text-sm text-destructive">{errors.certification_id.message}</p>}
+              <Controller name="certification_id" control={control} render={({ field }) => (
                 <div className="flex gap-2">
                   {certQualTypes.map((ty) => (
                     <button
@@ -184,17 +185,16 @@ export function EditAppointmentPage() {
             </div>
 
             <FormField label={t("appointments.appointment_type")}>
-              <Controller name="appointment_type" control={control} render={({ field }) => (
+              <Controller name="appointment_activity_type_id" control={control} render={({ field }) => (
                 <select
                   className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                   value={field.value ?? ""}
                   onChange={(e) => field.onChange(e.target.value || null)}
                 >
                   <option value="">{t("common.select")}</option>
-                  <option value="in_person">{t("appointments.appointment_type_in_person")}</option>
-                  <option value="telemed">{t("appointments.appointment_type_telemed")}</option>
-                  <option value="qme">{t("appointments.appointment_type_qme")}</option>
-                  <option value="pt">{t("appointments.appointment_type_pt")}</option>
+                  {activityTypes.map((at) => (
+                    <option key={at.id} value={at.id}>{at.name}</option>
+                  ))}
                 </select>
               )} />
             </FormField>

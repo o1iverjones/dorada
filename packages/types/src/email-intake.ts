@@ -69,7 +69,7 @@ export const ReviewEmailIntakeDraftBodySchema = z.object({
   patient_id: UuidSchema.optional(),
   clinic_id: UuidSchema.optional(),
   agency_id: UuidSchema.optional(),
-  type_id: UuidSchema.optional(),
+  certification_id: UuidSchema.optional(),
   languages: z.array(z.string()).optional(),
   interpreter_type_required: z.enum(["certified", "qualified"]).optional(),
   referring_physician: z.string().max(255).optional(),

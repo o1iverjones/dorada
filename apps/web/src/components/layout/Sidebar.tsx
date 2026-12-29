@@ -95,7 +95,7 @@ export function Sidebar() {
   useEffect(() => { setMobileOpen(false); }, [location.pathname]);
 
   const roleName = user?.role ? getUserRole(user.role) : "";
-  const isSupervisor = roleName === "Supervisor";
+  const isSupervisor = roleName === "Operations";
 
   const dot = (color: string) => () => (
     <span className={`absolute -right-1 -top-1 h-2 w-2 rounded-full ${color}`} />
@@ -116,7 +116,7 @@ export function Sidebar() {
     { label: t("nav.insurance_companies"), to: "/insurance-companies", icon: Landmark, permission: "manage_clinics" },
   ];
 
-  const isSuperAdmin = roleName === "Super Admin";
+  const isSuperAdmin = roleName === "Admin";
 
   const adminItems: NavItem[] = [
     { label: t("nav.reports"), to: "/reports", icon: BarChart3, permission: "view_reports" },

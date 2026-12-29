@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useSystemSettings, useUpdateSystemSettings, useInterpreterRates, useUpdateAppointmentType, useDeleteAppointmentType, useReminderConfigs, useCreateReminderConfig, useUpdateReminderConfig, useDeleteReminderConfig, type ReminderConfig } from "../../hooks/useSettings.js";
+import { useSystemSettings, useUpdateSystemSettings, useInterpreterRates, useUpdateCertification, useDeleteCertification, useReminderConfigs, useCreateReminderConfig, useUpdateReminderConfig, useDeleteReminderConfig, type ReminderConfig } from "../../hooks/useSettings.js";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api.js";
 import { PageHeader } from "../../components/shared/PageHeader.js";
@@ -17,7 +17,7 @@ import { useCities, useCreateCity, useRenameCity, useDeleteCity } from "../../ho
 import { cn } from "../../lib/utils.js";
 
 interface Language { id?: string; code: string; name: string; active: boolean; }
-interface AppointmentType { id: string; name: string; pay_model: string; minimum_billable_minutes: number; is_active: boolean; }
+interface Certification { id: string; name: string; pay_model: string; minimum_billable_minutes: number; is_active: boolean; }
 
 function CitiesCard() {
   const { data: cities = [] } = useCities();
@@ -179,11 +179,37 @@ function ReminderRow({ reminder, t }: { reminder: ReminderConfig; t: (k: string)
   );
 }
 
-function AppointmentTypeRow({ ty, t }: { ty: AppointmentType; t: (k: string) => string }) {
+function ActivityTypeRow({ at, onUpdate, onDelete }: { at: { id: string; name: string }; onUpdate: (name: string) => void; onDelete: () => void }) {
+  const { t } = useTranslation();
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(at.name);
+
+  if (editing) {
+    return (
+      <div className="flex items-center gap-2 rounded-md border p-2">
+        <Input value={name} onChange={(e) => setName(e.target.value)} className="flex-1" />
+        <button type="button" onClick={() => { onUpdate(name.trim()); setEditing(false); }} className="text-primary hover:text-primary/80"><Check className="h-4 w-4" /></button>
+        <button type="button" onClick={() => { setName(at.name); setEditing(false); }} className="text-muted-foreground hover:text-foreground"><X className="h-4 w-4" /></button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex items-center justify-between rounded-md border px-3 py-2">
+      <span className="text-sm font-medium">{at.name}</span>
+      <div className="flex items-center gap-2">
+        <button type="button" onClick={() => setEditing(true)} className="text-muted-foreground hover:text-foreground"><Pencil className="h-4 w-4" /></button>
+        <button type="button" onClick={onDelete} className="text-destructive hover:text-destructive/80"><Trash2 className="h-4 w-4" /></button>
+      </div>
+    </div>
+  );
+}
+
+function CertificationRow({ ty, t }: { ty: Certification; t: (k: string) => string }) {
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({ name: "", pay_model: "hourly", minimum_billable_hours: 1 });
-  const update = useUpdateAppointmentType(ty.id);
-  const remove = useDeleteAppointmentType(ty.id);
+  const update = useUpdateCertification(ty.id);
+  const remove = useDeleteCertification(ty.id);
 
   function startEdit() {
     setForm({ name: ty.name, pay_model: ty.pay_model, minimum_billable_hours: ty.minimum_billable_minutes / 60 });
@@ -499,12 +525,25 @@ export function SettingsPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["system-settings"] }),
   });
   const createType = useMutation({
-    mutationFn: (body: unknown) => api.post("/settings/appointment-types", body),
+    mutationFn: (body: unknown) => api.post("/settings/certifications", body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["system-settings"] }),
+  });
+  const createActivityType = useMutation({
+    mutationFn: (body: { name: string }) => api.post("/settings/activity-types", body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["system-settings"] }),
+  });
+  const updateActivityType = useMutation({
+    mutationFn: ({ id, body }: { id: string; body: { name: string } }) => api.patch(`/settings/activity-types/${id}`, body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["system-settings"] }),
+  });
+  const deleteActivityType = useMutation({
+    mutationFn: (id: string) => api.delete(`/settings/activity-types/${id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["system-settings"] }),
   });
 
   const [newLang, setNewLang] = useState({ code: "", name: "" });
   const [newType, setNewType] = useState({ name: "", pay_model: "hourly", minimum_billable_hours: 1 });
+  const [newActivityTypeName, setNewActivityTypeName] = useState("");
   const [newRate, setNewRate] = useState({ title: "", amount: "" });
 
   const { data: ratesData, refetch: refetchRates } = useInterpreterRates();
@@ -567,7 +606,8 @@ export function SettingsPage() {
 
   const s = settings as Record<string, unknown> | undefined;
   const languages = (s?.languages ?? []) as Language[];
-  const types = (s?.appointment_types ?? []) as AppointmentType[];
+  const types = (s?.certifications ?? []) as Certification[];
+  const activityTypes = (s?.appointment_activity_types ?? []) as Array<{ id: string; name: string; is_active: boolean }>;
 
   return (
     <div className="space-y-6">
@@ -718,11 +758,11 @@ export function SettingsPage() {
       </Card>
 
       <Card>
-        <CardHeader><CardTitle>{t("settings.appointment_types")}</CardTitle></CardHeader>
+        <CardHeader><CardTitle>{t("settings.certifications")}</CardTitle></CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-2">
             {types.map((ty) => (
-              <AppointmentTypeRow key={ty.id} ty={ty} t={t} />
+              <CertificationRow key={ty.id} ty={ty} t={t} />
             ))}
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
@@ -737,6 +777,21 @@ export function SettingsPage() {
             </div>
           </div>
           <Button onClick={addType} disabled={!newType.name || createType.isPending}>{t("settings.add_type")}</Button>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>{t("settings.activity_types")}</CardTitle></CardHeader>
+        <CardContent className="space-y-4">
+          <div className="space-y-2">
+            {activityTypes.map((at) => (
+              <ActivityTypeRow key={at.id} at={at} onUpdate={(name) => updateActivityType.mutate({ id: at.id, body: { name } })} onDelete={() => deleteActivityType.mutate(at.id)} />
+            ))}
+          </div>
+          <div className="flex gap-3">
+            <Input placeholder={t("settings.activity_type_name")} value={newActivityTypeName} onChange={(e) => setNewActivityTypeName(e.target.value)} className="max-w-xs" />
+            <Button onClick={() => { createActivityType.mutate({ name: newActivityTypeName.trim() }); setNewActivityTypeName(""); }} disabled={!newActivityTypeName.trim() || createActivityType.isPending}>{t("settings.add_activity_type")}</Button>
+          </div>
         </CardContent>
       </Card>
 

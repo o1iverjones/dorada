@@ -18,13 +18,13 @@ async function main() {
 
   console.log(`Organization: ${org.name} (${org.id})`);
 
-  // ── Super Admin role ───────────────────────────────────────────────────────
+  // ── Admin role (top-level, was "Super Admin") ──────────────────────────────
   const superAdminRole = await prisma.role.upsert({
-    where: { organization_id_name: { organization_id: org.id, name: "Super Admin" } },
+    where: { organization_id_name: { organization_id: org.id, name: "Admin" } },
     update: {},
     create: {
       organization_id: org.id,
-      name: "Super Admin",
+      name: "Admin",
       is_system: true,
       permissions: {
         create: [
@@ -42,23 +42,23 @@ async function main() {
 
   console.log(`Role: ${superAdminRole.name} (${superAdminRole.id})`);
 
-  // ── Admin role ─────────────────────────────────────────────────────────────
+  // ── Manager role (was "Admin") ──────────────────────────────────────────────
   const adminRolePerms = ["manage_interpreters", "manage_clinics", "manage_admin_users", "view_reports", "manage_appointments", "manage_invoices"];
   const adminRole = await prisma.role.upsert({
-    where: { organization_id_name: { organization_id: org.id, name: "Admin" } },
+    where: { organization_id_name: { organization_id: org.id, name: "Manager" } },
     update: { is_system: true },
-    create: { organization_id: org.id, name: "Admin", is_system: true },
+    create: { organization_id: org.id, name: "Manager", is_system: true },
   });
   await prisma.rolePermission.deleteMany({ where: { role_id: adminRole.id } });
   await prisma.rolePermission.createMany({ data: adminRolePerms.map((p) => ({ role_id: adminRole.id, permission: p as never })) });
   console.log(`Role: ${adminRole.name} (${adminRole.id})`);
 
-  // ── Supervisor role ────────────────────────────────────────────────────────
-  const supervisorRolePerms = ["manage_appointments", "view_reports"];
+  // ── Operations role (was "Supervisor") ──────────────────────────────────────
+  const supervisorRolePerms = ["manage_appointments", "view_reports", "manage_clinics"];
   const supervisorRole = await prisma.role.upsert({
-    where: { organization_id_name: { organization_id: org.id, name: "Supervisor" } },
+    where: { organization_id_name: { organization_id: org.id, name: "Operations" } },
     update: { is_system: true },
-    create: { organization_id: org.id, name: "Supervisor", is_system: true },
+    create: { organization_id: org.id, name: "Operations", is_system: true },
   });
   await prisma.rolePermission.deleteMany({ where: { role_id: supervisorRole.id } });
   await prisma.rolePermission.createMany({ data: supervisorRolePerms.map((p) => ({ role_id: supervisorRole.id, permission: p as never })) });
@@ -112,7 +112,7 @@ async function main() {
     });
   }
 
-  // ── Appointment types ──────────────────────────────────────────────────────
+  // ── Certifications ──────────────────────────────────────────────────────
   for (const type of [
     { name: "Certified", pay_model: "hourly", minimum_billable_minutes: 60 },
     { name: "Qualified", pay_model: "hourly", minimum_billable_minutes: 60 },
@@ -120,11 +120,24 @@ async function main() {
     { name: "Phone", pay_model: "flat_rate", minimum_billable_minutes: 30 },
     { name: "Video", pay_model: "flat_rate", minimum_billable_minutes: 30 },
   ]) {
-    const existing = await prisma.appointmentType.findFirst({
+    const existing = await prisma.certification.findFirst({
       where: { organization_id: org.id, name: type.name },
     });
     if (!existing) {
-      await prisma.appointmentType.create({ data: { organization_id: org.id, ...type } });
+      await prisma.certification.create({ data: { organization_id: org.id, ...type } });
+    }
+  }
+
+  // ── Appointment activity types ──────────────────────────────────────────────
+  for (const name of [
+    "In Person", "Telemed", "QME", "PT", "Acu", "Chiro", "Psy",
+    "Follow Up", "New PT", "Private", "2 Hrs Appt",
+  ]) {
+    const existing = await prisma.appointmentActivityType.findFirst({
+      where: { organization_id: org.id, name },
+    });
+    if (!existing) {
+      await prisma.appointmentActivityType.create({ data: { organization_id: org.id, name } });
     }
   }
 

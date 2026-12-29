@@ -35,10 +35,10 @@ function formatDuration(minutes: number): string {
 type FormState = {
   date_time: string;
   duration_minutes: number;
-  type_id: string;
+  certification_id: string;
   language: string;
   interpreter_type_required: "certified" | "qualified";
-  appointment_type: "in_person" | "telemed" | "qme" | "pt" | null;
+  appointment_activity_type_id: string | null;
   clinic_id: string;
   agency_id: string;
   patient_id: string;
@@ -167,8 +167,9 @@ export function AppointmentDetailPage() {
   const clinicOptions = ((clinicsData?.data ?? []) as Array<{ id: string; name: string }>).map((c) => ({ value: c.id, label: c.name }));
   const agencyOptions = ((agenciesData?.data ?? []) as Array<{ id: string; name: string }>).map((a) => ({ value: a.id, label: a.name }));
   const patientOptions = ((patientsData?.data ?? []) as Array<{ id: string; name: string }>).map((p) => ({ value: p.id, label: p.name }));
-  const apptTypes = ((settings as Record<string, unknown> | undefined)?.appointment_types ?? []) as Array<{ id: string; name: string }>;
-  const certQualTypes = apptTypes.filter((ty) => ty.name === "Certified" || ty.name === "Qualified");
+  const certifications = ((settings as Record<string, unknown> | undefined)?.certifications ?? []) as Array<{ id: string; name: string }>;
+  const certQualTypes = certifications.filter((c) => c.name === "Certified" || c.name === "Qualified");
+  const activityTypes = ((settings as Record<string, unknown> | undefined)?.appointment_activity_types ?? []) as Array<{ id: string; name: string }>;
   const interpreterRates = ratesData?.data ?? [];
 
   const a = appt as Record<string, unknown> | undefined;
@@ -222,10 +223,10 @@ export function AppointmentDetailPage() {
     setForm({
       date_time: toTzDateTimeInput(a!.date_time as string, tz),
       duration_minutes: a!.duration_minutes as number,
-      type_id: (a!.type as Record<string, unknown>)?.id as string ?? "",
+      certification_id: (a!.certification as Record<string, unknown>)?.id as string ?? "",
       language: a!.language as string ?? "",
       interpreter_type_required: (a!.interpreter_type_required as string)?.toLowerCase() as "certified" | "qualified",
-      appointment_type: (a!.appointment_type as string | null) as "in_person" | "telemed" | "qme" | "pt" | null ?? null,
+      appointment_activity_type_id: (a!.appointment_activity_type_id as string | null) ?? null,
       clinic_id: (a!.clinic as Record<string, unknown>)?.id as string ?? "",
       agency_id: (a!.agency as Record<string, unknown>)?.id as string ?? "",
       patient_id: (a!.patient as Record<string, unknown>)?.id as string ?? "",
@@ -250,10 +251,10 @@ export function AppointmentDetailPage() {
       await update.mutateAsync({
         date_time: fromTzDateTimeInput(form.date_time, tz),
         duration_minutes: form.duration_minutes,
-        ...(form.type_id ? { type_id: form.type_id } : {}),
+        ...(form.certification_id ? { certification_id: form.certification_id } : {}),
         ...(form.language ? { language: form.language } : {}),
         ...(form.interpreter_type_required ? { interpreter_type_required: form.interpreter_type_required } : {}),
-        appointment_type: form.appointment_type || null,
+        appointment_activity_type_id: form.appointment_activity_type_id || null,
         ...(form.clinic_id ? { clinic_id: form.clinic_id } : {}),
         ...(form.agency_id ? { agency_id: form.agency_id } : {}),
         ...(form.patient_id ? { patient_id: form.patient_id } : {}),
@@ -369,10 +370,10 @@ export function AppointmentDetailPage() {
                   state: {
                     prefill: {
                       duration_minutes: a.duration_minutes,
-                      type_id: a.type_id,
+                      certification_id: a.certification_id,
                       language: a.language,
                       interpreter_type_required: a.interpreter_type_required,
-                      appointment_type: a.appointment_type,
+                      appointment_activity_type_id: a.appointment_activity_type_id,
                       clinic_id: (a.clinic as Record<string, unknown>)?.id,
                       agency_id: (a.agency as Record<string, unknown>)?.id,
                       patient_id: (a.patient as Record<string, unknown>)?.id,
@@ -622,8 +623,8 @@ export function AppointmentDetailPage() {
                     <span className="text-muted-foreground">{t("appointments.type")}</span>
                     <div className="flex gap-2">
                       {certQualTypes.map((ty) => (
-                        <button key={ty.id} type="button" onClick={() => { set("type_id", ty.id); set("interpreter_type_required", ty.name.toLowerCase() as "certified" | "qualified"); }}
-                          className={`rounded-full border px-3 py-0.5 text-xs transition-colors ${form.type_id === ty.id ? "border-primary bg-primary text-primary-foreground" : "border-input hover:bg-accent"}`}>
+                        <button key={ty.id} type="button" onClick={() => { set("certification_id", ty.id); set("interpreter_type_required", ty.name.toLowerCase() as "certified" | "qualified"); }}
+                          className={`rounded-full border px-3 py-0.5 text-xs transition-colors ${form.certification_id === ty.id ? "border-primary bg-primary text-primary-foreground" : "border-input hover:bg-accent"}`}>
                           {ty.name}
                         </button>
                       ))}
@@ -675,6 +676,7 @@ export function AppointmentDetailPage() {
             showLanguage={showLanguage}
             clinicOptions={clinicOptions}
             providerOptions={providerOptions}
+            activityTypes={activityTypes}
             tz={tz}
             navigate={navigate}
             t={t}
@@ -1341,6 +1343,7 @@ function AppointmentCard({
   showLanguage,
   clinicOptions,
   providerOptions,
+  activityTypes,
   tz,
   navigate,
   t,
@@ -1353,6 +1356,7 @@ function AppointmentCard({
   showLanguage: boolean;
   clinicOptions: Array<{ value: string; label: string }>;
   providerOptions: Array<{ value: string; label: string }>;
+  activityTypes: Array<{ id: string; name: string }>;
   tz: string;
   navigate: (path: string) => void;
   t: (key: string, opts?: Record<string, unknown>) => string;
@@ -1412,18 +1416,17 @@ function AppointmentCard({
               <InlineRow label={t("appointments.appointment_type")}>
                 <select
                   className="w-full rounded-md border border-input bg-background px-2 py-1 text-sm"
-                  value={form.appointment_type ?? ""}
-                  onChange={(e) => set("appointment_type", (e.target.value || null) as FormState["appointment_type"])}
+                  value={form.appointment_activity_type_id ?? ""}
+                  onChange={(e) => set("appointment_activity_type_id", e.target.value || null)}
                 >
                   <option value="">{t("common.select")}</option>
-                  <option value="in_person">{t("appointments.appointment_type_in_person")}</option>
-                  <option value="telemed">{t("appointments.appointment_type_telemed")}</option>
-                  <option value="qme">{t("appointments.appointment_type_qme")}</option>
-                  <option value="pt">{t("appointments.appointment_type_pt")}</option>
+                  {activityTypes.map((at) => (
+                    <option key={at.id} value={at.id}>{at.name}</option>
+                  ))}
                 </select>
               </InlineRow>
             ) : (
-              <Field label={t("appointments.appointment_type")} value={a.appointment_type ? t(`appointments.appointment_type_${a.appointment_type as string}`) : "—"} />
+              <Field label={t("appointments.appointment_type")} value={(a.activityType as Record<string, unknown> | null)?.name as string ?? "—"} />
             )}
           </div>
 

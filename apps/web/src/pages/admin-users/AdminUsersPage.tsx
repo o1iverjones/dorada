@@ -41,7 +41,7 @@ export function AdminUsersPage() {
     queryFn: () => api.get<{ data: Array<{ id: string; name: string; permissions: string[] }> }>("/roles"),
   });
 
-  // Non-super-admins cannot assign the Super Admin role (identified by manage_system_settings permission)
+  // Non-admins cannot assign the Admin role (identified by manage_system_settings permission)
   const assignableRoles = (rolesData?.data ?? []).filter(
     (r) => isSuperAdmin || !r.permissions.includes("manage_system_settings"),
   );
@@ -142,7 +142,7 @@ export function AdminUsersPage() {
       header: "",
       render: (r: Record<string, unknown>) => {
         const role = r.role as { id: string; name: string; permissions?: string[] };
-        // Non-super-admins cannot edit Super Admin users — check via rolesData
+        // Non-admins cannot edit Admin users — check via rolesData
         const fullRole = (rolesData?.data ?? []).find(rd => rd.id === role.id);
         const rowIsElevated = fullRole?.permissions.includes("manage_system_settings") ?? false;
         if (rowIsElevated && !isSuperAdmin) return null;

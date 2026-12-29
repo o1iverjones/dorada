@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { AppointmentStatusSchema, InterpreterTypeSchema, UuidSchema } from "./common.js";
 
-export const AppointmentTypeSchema = z.object({
+export const CertificationSchema = z.object({
   id: UuidSchema,
   name: z.string(),
   pay_model: z.enum(["hourly", "flat"]),
@@ -48,10 +48,11 @@ export const AppointmentSchema = z.object({
 export const CreateAppointmentBodySchema = z.object({
   date_time: z.string().datetime(),
   duration_minutes: z.number().int().positive(),
-  type_id: UuidSchema,
+  certification_id: UuidSchema,
   language: z.string().min(1).max(50),
   interpreter_type_required: InterpreterTypeSchema,
-  appointment_type: z.enum(["in_person", "telemed", "qme", "pt"]).nullish(),
+  appointment_type: z.string().nullish(),
+  appointment_activity_type_id: z.string().uuid().nullish(),
   clinic_id: UuidSchema,
   agency_id: UuidSchema,
   patient_id: UuidSchema,
@@ -91,7 +92,7 @@ export const AppointmentListQuerySchema = z.object({
   agency_id: UuidSchema.optional(),
   patient_id: UuidSchema.optional(),
   language: z.string().optional(),
-  type_id: UuidSchema.optional(),
+  certification_id: UuidSchema.optional(),
   date_from: z.string().date().optional(),
   date_to: z.string().date().optional(),
   cursor: z.string().optional(),
@@ -100,7 +101,7 @@ export const AppointmentListQuerySchema = z.object({
   clinic_confirmed: z.coerce.boolean().optional(),
 });
 
-export type AppointmentType = z.infer<typeof AppointmentTypeSchema>;
+export type Certification = z.infer<typeof CertificationSchema>;
 export type AppointmentOffer = z.infer<typeof AppointmentOfferSchema>;
 export type Appointment = z.infer<typeof AppointmentSchema>;
 export type CreateAppointmentBody = z.infer<typeof CreateAppointmentBodySchema>;

@@ -4,7 +4,7 @@ import { useEmailIntakeDrafts, useReviewEmailIntakeDraft } from "../../hooks/use
 import { useClinics } from "../../hooks/useClinics.js";
 import { useAgencies } from "../../hooks/useAgencies.js";
 import { usePatients } from "../../hooks/usePatients.js";
-import { useAppointmentTypes } from "../../hooks/useSettings.js";
+import { useCertifications } from "../../hooks/useSettings.js";
 import { PageHeader } from "../../components/shared/PageHeader.js";
 import { LoadingSpinner } from "../../components/shared/LoadingSpinner.js";
 import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/card.js";
@@ -40,7 +40,7 @@ function EmailDraftCard({ draft }: { draft: Record<string, unknown> }) {
   const { data: clinics } = useClinics();
   const { data: agencies } = useAgencies();
   const { data: patients } = usePatients();
-  const { data: types } = useAppointmentTypes();
+  const { data: types } = useCertifications();
   const review = useReviewEmailIntakeDraft(draft.id as string);
 
   const unresolvedFields = draft.unresolved_fields as string[] ?? [];
@@ -50,7 +50,7 @@ function EmailDraftCard({ draft }: { draft: Record<string, unknown> }) {
     clinic_id: "",
     agency_id: (draft.agency as Record<string, unknown> | null | undefined)?.id as string ?? "",
     patient_id: "",
-    type_id: "",
+    certification_id: "",
     languages: draft.extracted_languages as string[] ?? [],
     interpreter_type_required: "qualified",
     pre_auth_amount: 0,
@@ -116,7 +116,7 @@ function EmailDraftCard({ draft }: { draft: Record<string, unknown> }) {
               <Input type="datetime-local" value={form.date_time} onChange={(e) => setField("date_time", e.target.value)} />
             </SF>
             <SF label={t("appointments.type")}>
-              <select className="w-full rounded-md border p-2 text-sm" value={form.type_id} onChange={(e) => setField("type_id", e.target.value)}>
+              <select className="w-full rounded-md border p-2 text-sm" value={form.certification_id} onChange={(e) => setField("certification_id", e.target.value)}>
                 <option value="">{t("common.select")}</option>
                 {((types?.data ?? []) as Array<{ id: string; name: string }>).map(ty => <option key={ty.id} value={ty.id}>{ty.name}</option>)}
               </select>
@@ -145,7 +145,7 @@ function EmailDraftCard({ draft }: { draft: Record<string, unknown> }) {
           </div>
 
           <div className="flex gap-2">
-            <Button onClick={handleApprove} disabled={review.isPending || !form.type_id || !form.clinic_id || !form.patient_id || !form.date_time}>
+            <Button onClick={handleApprove} disabled={review.isPending || !form.certification_id || !form.clinic_id || !form.patient_id || !form.date_time}>
               {t("email_intake.approve_and_create")}
             </Button>
             <Button variant="outline" onClick={handleDismiss} disabled={review.isPending}>

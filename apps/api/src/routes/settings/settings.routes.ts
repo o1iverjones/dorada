@@ -1,8 +1,10 @@
 import type { FastifyInstance } from "fastify";
 import {
   UpdateSystemSettingsBodySchema,
-  CreateAppointmentTypeBodySchema,
-  UpdateAppointmentTypeBodySchema,
+  CreateCertificationBodySchema,
+  UpdateCertificationBodySchema,
+  CreateAppointmentActivityTypeBodySchema,
+  UpdateAppointmentActivityTypeBodySchema,
   UpdateLanguageListBodySchema,
   UpdateLocalizationStringsBodySchema,
 } from "@dorada/types";
@@ -10,8 +12,9 @@ import { authenticateAdmin } from "../../middleware/auth.js";
 import { requirePermission } from "../../middleware/rbac.js";
 import type { JwtPayload } from "../../middleware/auth.js";
 import {
-  getSettings, updateSettings, createAppointmentType, updateAppointmentType,
-  deactivateAppointmentType, updateLanguages, getLocalizationStrings, updateLocalizationStrings,
+  getSettings, updateSettings, createCertification, updateCertification,
+  deactivateCertification, createAppointmentActivityType, updateAppointmentActivityType,
+  deactivateAppointmentActivityType, updateLanguages, getLocalizationStrings, updateLocalizationStrings,
   listInterpreterRates, createInterpreterRate, deleteInterpreterRate,
   listReminderConfigs, createReminderConfig, updateReminderConfig, deleteReminderConfig,
 } from "./settings.service.js";
@@ -30,23 +33,43 @@ export default async function settingsRoutes(fastify: FastifyInstance) {
     return reply.send(await updateSettings(body, payload.organization_id, fastify.prisma));
   });
 
-  fastify.post("/appointment-types", { preHandler }, async (req, reply) => {
-    const body = CreateAppointmentTypeBodySchema.parse(req.body);
+  fastify.post("/certifications", { preHandler }, async (req, reply) => {
+    const body = CreateCertificationBodySchema.parse(req.body);
     const payload = req.user as JwtPayload;
-    return reply.status(201).send(await createAppointmentType(body, payload.organization_id, fastify.prisma));
+    return reply.status(201).send(await createCertification(body, payload.organization_id, fastify.prisma));
   });
 
-  fastify.patch("/appointment-types/:id", { preHandler }, async (req, reply) => {
+  fastify.patch("/certifications/:id", { preHandler }, async (req, reply) => {
     const { id } = req.params as { id: string };
-    const body = UpdateAppointmentTypeBodySchema.parse(req.body);
+    const body = UpdateCertificationBodySchema.parse(req.body);
     const payload = req.user as JwtPayload;
-    return reply.send(await updateAppointmentType(id, body, payload.organization_id, fastify.prisma));
+    return reply.send(await updateCertification(id, body, payload.organization_id, fastify.prisma));
   });
 
-  fastify.delete("/appointment-types/:id", { preHandler }, async (req, reply) => {
+  fastify.delete("/certifications/:id", { preHandler }, async (req, reply) => {
     const { id } = req.params as { id: string };
     const payload = req.user as JwtPayload;
-    await deactivateAppointmentType(id, payload.organization_id, fastify.prisma);
+    await deactivateCertification(id, payload.organization_id, fastify.prisma);
+    return reply.status(204).send();
+  });
+
+  fastify.post("/activity-types", { preHandler }, async (req, reply) => {
+    const body = CreateAppointmentActivityTypeBodySchema.parse(req.body);
+    const payload = req.user as JwtPayload;
+    return reply.status(201).send(await createAppointmentActivityType(body, payload.organization_id, fastify.prisma));
+  });
+
+  fastify.patch("/activity-types/:id", { preHandler }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = UpdateAppointmentActivityTypeBodySchema.parse(req.body);
+    const payload = req.user as JwtPayload;
+    return reply.send(await updateAppointmentActivityType(id, body, payload.organization_id, fastify.prisma));
+  });
+
+  fastify.delete("/activity-types/:id", { preHandler }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const payload = req.user as JwtPayload;
+    await deactivateAppointmentActivityType(id, payload.organization_id, fastify.prisma);
     return reply.status(204).send();
   });
 

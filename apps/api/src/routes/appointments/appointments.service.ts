@@ -97,7 +97,7 @@ export async function listAppointments(query: AppointmentListQuery, organization
     ...(query.agency_id ? { agency_id: query.agency_id } : {}),
     ...(query.patient_id ? { patient_id: query.patient_id } : {}),
     ...(query.language ? { language: query.language } : {}),
-    ...(query.type_id ? { type_id: query.type_id } : {}),
+    ...(query.certification_id ? { certification_id: query.certification_id } : {}),
     ...((query.date_from || query.date_to) ? { date_time: dateFilter } : {}),
     ...(query.cursor ? { id: { gt: query.cursor } } : {}),
     ...(query.billing_status ? { billing_status: query.billing_status.includes(",") ? { in: query.billing_status.split(",") } : query.billing_status } : {}),
@@ -109,7 +109,8 @@ export async function listAppointments(query: AppointmentListQuery, organization
     take: query.limit + 1,
     orderBy: { date_time: "asc" },
     include: {
-      type: true,
+      certification: true,
+      activityType: { select: { id: true, name: true } },
       interpreter: { select: { id: true, name: true, profile_picture_url: true, pay_rate: true } },
       clinic: { select: { id: true, name: true } },
       agency: { select: { id: true, name: true } },
@@ -139,7 +140,8 @@ export async function getAppointment(id: string, organizationId: string, prisma:
   const appt = await prisma.appointment.findUnique({
     where: { id },
     include: {
-      type: true,
+      certification: true,
+      activityType: { select: { id: true, name: true } },
       interpreter: { select: { id: true, name: true, certificate_number: true, pay_rate: true } },
       interpreter_b: { select: { id: true, name: true, certificate_number: true, pay_rate: true } },
       clinic: { select: { id: true, name: true, address: true, parking: true, phone: true } },
@@ -302,10 +304,11 @@ export async function createAppointment(
       organization_id: organizationId,
       date_time: new Date(body.date_time),
       duration_minutes: body.duration_minutes,
-      type_id: body.type_id,
+      certification_id: body.certification_id,
       language: body.language,
       interpreter_type_required: body.interpreter_type_required,
       appointment_type: body.appointment_type ?? null,
+      appointment_activity_type_id: body.appointment_activity_type_id ?? null,
       clinic_id: body.clinic_id,
       agency_id: body.agency_id,
       patient_id: body.patient_id,
@@ -320,7 +323,8 @@ export async function createAppointment(
       source: "manual",
     },
     include: {
-      type: true,
+      certification: true,
+      activityType: { select: { id: true, name: true } },
       interpreter: { select: { id: true, name: true } },
       clinic: { select: { id: true, name: true } },
       agency: { select: { id: true, name: true } },
@@ -424,10 +428,11 @@ export async function updateAppointment(
     data: {
       ...(body.date_time ? { date_time: new Date(body.date_time) } : {}),
       ...(body.duration_minutes !== undefined ? { duration_minutes: body.duration_minutes } : {}),
-      ...(body.type_id ? { type_id: body.type_id } : {}),
+      ...(body.certification_id ? { certification_id: body.certification_id } : {}),
       ...(body.language ? { language: body.language } : {}),
       ...(body.interpreter_type_required ? { interpreter_type_required: body.interpreter_type_required } : {}),
       ...(body.appointment_type !== undefined ? { appointment_type: body.appointment_type ?? null } : {}),
+      ...(body.appointment_activity_type_id !== undefined ? { appointment_activity_type_id: body.appointment_activity_type_id ?? null } : {}),
       ...(body.clinic_id ? { clinic_id: body.clinic_id } : {}),
       ...(body.agency_id ? { agency_id: body.agency_id } : {}),
       ...(body.patient_id ? { patient_id: body.patient_id } : {}),
@@ -441,7 +446,8 @@ export async function updateAppointment(
       ...(body.status ? { status: body.status } : {}),
     },
     include: {
-      type: true,
+      certification: true,
+      activityType: { select: { id: true, name: true } },
       interpreter: { select: { id: true, name: true } },
       clinic: { select: { id: true, name: true } },
       agency: { select: { id: true, name: true } },
@@ -450,7 +456,7 @@ export async function updateAppointment(
   });
   const FIELD_LABELS: Record<string, string> = {
     duration_minutes: "Duration",
-    type_id: "Interpreter Type",
+    certification_id: "Certification",
     language: "Language",
     interpreter_type_required: "Interpreter Type",
     appointment_type: "Appointment Type",
@@ -477,7 +483,7 @@ export async function updateAppointment(
       if (newDt.toISOString().slice(11, 16) !== oldDt.toISOString().slice(11, 16)) changed.push("Time");
     }
     if (body.duration_minutes !== undefined && body.duration_minutes !== appt!.duration_minutes) changed.push(FIELD_LABELS.duration_minutes);
-    if (body.type_id !== undefined && body.type_id !== appt!.type_id) changed.push(FIELD_LABELS.type_id);
+    if (body.certification_id !== undefined && body.certification_id !== appt!.certification_id) changed.push(FIELD_LABELS.certification_id);
     if (body.language !== undefined && body.language !== appt!.language) changed.push(FIELD_LABELS.language);
     if (body.interpreter_type_required !== undefined && body.interpreter_type_required !== appt!.interpreter_type_required) changed.push(FIELD_LABELS.interpreter_type_required);
     if (body.clinic_id !== undefined && body.clinic_id !== appt!.clinic_id) changed.push(FIELD_LABELS.clinic_id);
@@ -507,7 +513,15 @@ export async function patchClockTimes(
   prisma: PrismaClient,
 ) {
   const [appt, settings] = await Promise.all([
-    prisma.appointment.findUnique({ where: { id }, include: { patient: { select: { name: true } } } }),
+    prisma.appointment.findUnique({
+      where: { id },
+      include: {
+        patient: { select: { name: true } },
+        certification: true,
+        interpreter: { select: { pay_rate: true } },
+        invoice: { select: { id: true } },
+      },
+    }),
     prisma.systemSettings.findUnique({ where: { organization_id: organizationId } }),
   ]);
   ensureTenant(appt, organizationId, "APPOINTMENT_NOT_FOUND");
@@ -521,6 +535,11 @@ export async function patchClockTimes(
   const outTime = clockOut ?? appt!.clock_out_time;
   const actualMinutes = inTime && outTime ? Math.round((outTime.getTime() - inTime.getTime()) / 60000) : undefined;
 
+  // Calculate billable minutes when clock_out is being set
+  const billableMinutes = (actualMinutes !== undefined && appt!.certification)
+    ? Math.max(actualMinutes, appt!.certification.minimum_billable_minutes)
+    : undefined;
+
   const shouldComplete =
     clockOut !== undefined &&
     appt!.status !== "completed" &&
@@ -533,9 +552,37 @@ export async function patchClockTimes(
       ...(patientArrived !== undefined ? { patient_arrived_at: patientArrived } : {}),
       ...(clockOut !== undefined ? { clock_out_time: clockOut } : {}),
       ...(actualMinutes !== undefined ? { actual_duration_minutes: actualMinutes } : {}),
+      ...(billableMinutes !== undefined ? { billable_duration_minutes: billableMinutes } : {}),
       ...(shouldComplete ? { status: "completed" } : {}),
     },
   });
+
+  // Generate invoice when admin sets clock_out, same as interpreter clock-out flow
+  if (clockOut !== undefined && appt!.interpreter_id && !appt!.invoice) {
+    let payRate = appt!.pay_rate ? Number(appt!.pay_rate) : null;
+    if (!payRate) payRate = appt!.pre_auth_amount ? Number(appt!.pre_auth_amount) : null;
+    if (!payRate) payRate = appt!.interpreter?.pay_rate ? Number(appt!.interpreter.pay_rate) : null;
+    if (!payRate) {
+      const isQualified = appt!.interpreter_type_required.toLowerCase() === "qualified";
+      payRate = settings
+        ? Number(isQualified ? settings.default_pay_rate_qualified : settings.default_pay_rate_certified)
+        : 30;
+    }
+    const mins = billableMinutes ?? actualMinutes ?? 0;
+    const amount = payRate * (mins / 60.0);
+
+    await prisma.invoice.create({
+      data: {
+        organization_id: appt!.organization_id,
+        appointment_id: id,
+        interpreter_id: appt!.interpreter_id,
+        status: "submitted",
+        amount,
+        billable_minutes: mins,
+        pay_rate: payRate,
+      },
+    });
+  }
 
   const tz = settings?.timezone ?? "America/Los_Angeles";
   const fmtTime = (d: Date) => new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: tz }).format(d);
@@ -793,7 +840,7 @@ export async function offerAppointment(
     if (alreadyOffered.has(interpreter.id)) continue;
 
     const requiredType = appt!.interpreter_type_required.toLowerCase();
-    const eligible = interpreter.type === "certified" || interpreter.type === "qualified_and_certified" || requiredType === "qualified";
+    const eligible = interpreter.type === "certified" || requiredType === "qualified";
     if (!eligible) {
       throw new ValidationError("INTERPRETER_NOT_ELIGIBLE", `Interpreter ${interpreter.name} is qualified-only and cannot be assigned to a certified appointment`);
     }
@@ -1047,7 +1094,7 @@ export async function clockOut(appointmentId: string, interpreterId: string, pri
   const appt = await prisma.appointment.findUnique({
     where: { id: appointmentId },
     include: {
-      type: true,
+      certification: true,
       interpreter: { select: { pay_rate: true } },
     },
   });
@@ -1058,7 +1105,7 @@ export async function clockOut(appointmentId: string, interpreterId: string, pri
 
   const now = new Date();
   const actualMinutes = appt.clock_in_time ? diffMinutes(appt.clock_in_time.toISOString(), now.toISOString()) : 0;
-  const billableMinutes = Math.max(actualMinutes, appt.type.minimum_billable_minutes);
+  const billableMinutes = Math.max(actualMinutes, appt.certification.minimum_billable_minutes);
 
   await prisma.appointment.update({
     where: { id: appointmentId },
@@ -1140,7 +1187,7 @@ export async function getInterpreterAppointment(appointmentId: string, interpret
   const appt = await prisma.appointment.findUnique({
     where: { id: appointmentId },
     include: {
-      type: true,
+      certification: true,
       clinic: {
         select: {
           id: true, name: true, address: true, parking: true,
@@ -1183,7 +1230,7 @@ export async function getInterpreterAppointments(
     take: query.limit + 1,
     orderBy: { date_time: sortOrder },
     include: {
-      type: true,
+      certification: true,
       clinic: {
         select: {
           id: true, name: true,
@@ -1390,7 +1437,7 @@ export async function reviewFollowUpDraft(
       status: "unassigned",
       date_time: new Date(body.date_time),
       duration_minutes: src.duration_minutes,
-      type_id: src.type_id,
+      certification_id: src.certification_id,
       language: src.language,
       interpreter_type_required: src.interpreter_type_required,
       clinic_id: body.clinic_id ?? src.clinic_id,
