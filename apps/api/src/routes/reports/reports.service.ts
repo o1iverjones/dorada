@@ -36,7 +36,7 @@ export async function fetchReportData(
         ...dateFilter,
         ...(interpreterIds?.length ? { interpreter_id: { in: interpreterIds } } : {}),
       },
-      include: { interpreter: true, clinic: true, type: true, invoice: true },
+      include: { interpreter: true, clinic: true, certification: true, invoice: true },
       orderBy: [{ interpreter: { name: "asc" } }, { date_time: "asc" }],
     });
 
@@ -68,7 +68,7 @@ export async function fetchReportData(
         date: a.date_time.toISOString().slice(0, 10),
         interpreter: a.interpreter?.name ?? "—",
         clinic: a.clinic.name,
-        appointment_type: a.type.name,
+        appointment_type: a.certification.name,
         clocked_minutes: a.actual_duration_minutes ?? 0,
         billable_minutes: billable,
         rate_per_hour: rate,
@@ -116,7 +116,7 @@ export async function fetchReportData(
         ...dateFilter,
         ...(statuses?.length ? { status: { in: statuses } } : {}),
       },
-      include: { patient: true, clinic: true, interpreter: true, type: true },
+      include: { patient: true, clinic: true, interpreter: true, certification: true },
       orderBy: { date_time: "asc" },
     });
     return appointments.map((a) => ({
@@ -125,7 +125,7 @@ export async function fetchReportData(
       clinic: a.clinic.name,
       interpreter: a.interpreter?.name ?? "—",
       language: a.language,
-      appointment_type: a.type.name,
+      appointment_type: a.certification.name,
       status: a.status,
       duration_minutes: a.actual_duration_minutes ?? a.duration_minutes,
     }));

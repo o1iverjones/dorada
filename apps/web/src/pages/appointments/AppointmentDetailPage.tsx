@@ -35,7 +35,7 @@ function formatDuration(minutes: number): string {
 type FormState = {
   date_time: string;
   duration_minutes: number;
-  type_id: string;
+  certification_id: string;
   language: string;
   interpreter_type_required: "certified" | "qualified";
   appointment_activity_type_id: string | null;
@@ -167,8 +167,8 @@ export function AppointmentDetailPage() {
   const clinicOptions = ((clinicsData?.data ?? []) as Array<{ id: string; name: string }>).map((c) => ({ value: c.id, label: c.name }));
   const agencyOptions = ((agenciesData?.data ?? []) as Array<{ id: string; name: string }>).map((a) => ({ value: a.id, label: a.name }));
   const patientOptions = ((patientsData?.data ?? []) as Array<{ id: string; name: string }>).map((p) => ({ value: p.id, label: p.name }));
-  const apptTypes = ((settings as Record<string, unknown> | undefined)?.appointment_types ?? []) as Array<{ id: string; name: string }>;
-  const certQualTypes = apptTypes.filter((ty) => ty.name === "Certified" || ty.name === "Qualified");
+  const certifications = ((settings as Record<string, unknown> | undefined)?.certifications ?? []) as Array<{ id: string; name: string }>;
+  const certQualTypes = certifications.filter((c) => c.name === "Certified" || c.name === "Qualified");
   const activityTypes = ((settings as Record<string, unknown> | undefined)?.appointment_activity_types ?? []) as Array<{ id: string; name: string }>;
   const interpreterRates = ratesData?.data ?? [];
 
@@ -223,7 +223,7 @@ export function AppointmentDetailPage() {
     setForm({
       date_time: toTzDateTimeInput(a!.date_time as string, tz),
       duration_minutes: a!.duration_minutes as number,
-      type_id: (a!.type as Record<string, unknown>)?.id as string ?? "",
+      certification_id: (a!.certification as Record<string, unknown>)?.id as string ?? "",
       language: a!.language as string ?? "",
       interpreter_type_required: (a!.interpreter_type_required as string)?.toLowerCase() as "certified" | "qualified",
       appointment_activity_type_id: (a!.appointment_activity_type_id as string | null) ?? null,
@@ -251,7 +251,7 @@ export function AppointmentDetailPage() {
       await update.mutateAsync({
         date_time: fromTzDateTimeInput(form.date_time, tz),
         duration_minutes: form.duration_minutes,
-        ...(form.type_id ? { type_id: form.type_id } : {}),
+        ...(form.certification_id ? { certification_id: form.certification_id } : {}),
         ...(form.language ? { language: form.language } : {}),
         ...(form.interpreter_type_required ? { interpreter_type_required: form.interpreter_type_required } : {}),
         appointment_activity_type_id: form.appointment_activity_type_id || null,
@@ -370,7 +370,7 @@ export function AppointmentDetailPage() {
                   state: {
                     prefill: {
                       duration_minutes: a.duration_minutes,
-                      type_id: a.type_id,
+                      certification_id: a.certification_id,
                       language: a.language,
                       interpreter_type_required: a.interpreter_type_required,
                       appointment_activity_type_id: a.appointment_activity_type_id,
@@ -623,8 +623,8 @@ export function AppointmentDetailPage() {
                     <span className="text-muted-foreground">{t("appointments.type")}</span>
                     <div className="flex gap-2">
                       {certQualTypes.map((ty) => (
-                        <button key={ty.id} type="button" onClick={() => { set("type_id", ty.id); set("interpreter_type_required", ty.name.toLowerCase() as "certified" | "qualified"); }}
-                          className={`rounded-full border px-3 py-0.5 text-xs transition-colors ${form.type_id === ty.id ? "border-primary bg-primary text-primary-foreground" : "border-input hover:bg-accent"}`}>
+                        <button key={ty.id} type="button" onClick={() => { set("certification_id", ty.id); set("interpreter_type_required", ty.name.toLowerCase() as "certified" | "qualified"); }}
+                          className={`rounded-full border px-3 py-0.5 text-xs transition-colors ${form.certification_id === ty.id ? "border-primary bg-primary text-primary-foreground" : "border-input hover:bg-accent"}`}>
                           {ty.name}
                         </button>
                       ))}

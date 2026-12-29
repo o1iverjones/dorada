@@ -112,7 +112,7 @@ async function main() {
     });
   }
 
-  // ── Appointment types ──────────────────────────────────────────────────────
+  // ── Certifications ──────────────────────────────────────────────────────
   for (const type of [
     { name: "Certified", pay_model: "hourly", minimum_billable_minutes: 60 },
     { name: "Qualified", pay_model: "hourly", minimum_billable_minutes: 60 },
@@ -120,11 +120,11 @@ async function main() {
     { name: "Phone", pay_model: "flat_rate", minimum_billable_minutes: 30 },
     { name: "Video", pay_model: "flat_rate", minimum_billable_minutes: 30 },
   ]) {
-    const existing = await prisma.appointmentType.findFirst({
+    const existing = await prisma.certification.findFirst({
       where: { organization_id: org.id, name: type.name },
     });
     if (!existing) {
-      await prisma.appointmentType.create({ data: { organization_id: org.id, ...type } });
+      await prisma.certification.create({ data: { organization_id: org.id, ...type } });
     }
   }
 

@@ -7,7 +7,7 @@ export const LanguageSchema = z.object({
   active: z.boolean(),
 });
 
-export const AppointmentTypeSettingSchema = z.object({
+export const CertificationSettingSchema = z.object({
   id: UuidSchema,
   name: z.string(),
   pay_model: PayModelSchema,
@@ -32,7 +32,7 @@ export const SystemSettingsSchema = z.object({
     max_reminders: z.number().int().nonnegative(),
   }),
   languages: z.array(LanguageSchema),
-  appointment_types: z.array(AppointmentTypeSettingSchema),
+  certifications: z.array(CertificationSettingSchema),
   appointment_activity_types: z.array(AppointmentActivityTypeSchema),
   allow_manual_confirm: z.boolean(),
   show_language: z.boolean(),
@@ -69,13 +69,13 @@ export const UpdateSystemSettingsBodySchema = z.object({
   contact_phone: z.string().max(30).nullish(),
 });
 
-export const CreateAppointmentTypeBodySchema = z.object({
+export const CreateCertificationBodySchema = z.object({
   name: z.string().min(1).max(100),
   pay_model: PayModelSchema,
   minimum_billable_minutes: z.number().int().positive(),
 });
 
-export const UpdateAppointmentTypeBodySchema = CreateAppointmentTypeBodySchema.partial();
+export const UpdateCertificationBodySchema = CreateCertificationBodySchema.partial();
 
 export const CreateAppointmentActivityTypeBodySchema = z.object({
   name: z.string().min(1).max(100),
@@ -100,12 +100,12 @@ export const SuperAdminSettingsSchema = z.object({
 });
 
 export type Language = z.infer<typeof LanguageSchema>;
-export type AppointmentTypeSetting = z.infer<typeof AppointmentTypeSettingSchema>;
+export type CertificationSetting = z.infer<typeof CertificationSettingSchema>;
 export type AppointmentActivityType = z.infer<typeof AppointmentActivityTypeSchema>;
 export type SystemSettings = z.infer<typeof SystemSettingsSchema>;
 export type UpdateSystemSettingsBody = z.infer<typeof UpdateSystemSettingsBodySchema>;
-export type CreateAppointmentTypeBody = z.infer<typeof CreateAppointmentTypeBodySchema>;
-export type UpdateAppointmentTypeBody = z.infer<typeof UpdateAppointmentTypeBodySchema>;
+export type CreateCertificationBody = z.infer<typeof CreateCertificationBodySchema>;
+export type UpdateCertificationBody = z.infer<typeof UpdateCertificationBodySchema>;
 export type CreateAppointmentActivityTypeBody = z.infer<typeof CreateAppointmentActivityTypeBodySchema>;
 export type UpdateAppointmentActivityTypeBody = z.infer<typeof UpdateAppointmentActivityTypeBodySchema>;
 export type UpdateLanguageListBody = z.infer<typeof UpdateLanguageListBodySchema>;

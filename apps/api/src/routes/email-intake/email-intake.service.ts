@@ -148,7 +148,7 @@ export async function reviewEmailIntakeDraft(
       status: "unassigned",
       date_time: new Date(body.date_time!),
       duration_minutes: 60,
-      type_id: body.type_id!,
+      certification_id: body.certification_id!,
       language: body.languages?.[0] ?? "en",
       interpreter_type_required: body.interpreter_type_required ?? "qualified",
       clinic_id: body.clinic_id!,

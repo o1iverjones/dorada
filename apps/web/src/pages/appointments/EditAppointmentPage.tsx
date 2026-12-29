@@ -29,7 +29,7 @@ const LANGUAGES = ["Spanish", "French", "Tagalog", "Russian", "Mandarin"];
 const schema = z.object({
   date_time: z.string().min(1),
   duration_minutes: z.coerce.number().min(15),
-  type_id: z.string().min(1),
+  certification_id: z.string().min(1),
   language: z.string().min(1),
   interpreter_type_required: z.enum(["certified", "qualified"]),
   appointment_activity_type_id: z.string().uuid().nullish(),
@@ -74,8 +74,8 @@ export function EditAppointmentPage() {
   const [pendingAgencyId, setPendingAgencyId] = useState<string | null>(null);
   const { data: clinicDoctors } = useClinicDoctors(selectedClinicId);
 
-  const apptTypes = ((settings as Record<string, unknown> | undefined)?.appointment_types ?? []) as Array<{ id: string; name: string }>;
-  const certQualTypes = apptTypes.filter((ty) => ty.name === "Certified" || ty.name === "Qualified");
+  const certifications = ((settings as Record<string, unknown> | undefined)?.certifications ?? []) as Array<{ id: string; name: string }>;
+  const certQualTypes = certifications.filter((c) => c.name === "Certified" || c.name === "Qualified");
   const activityTypes = ((settings as Record<string, unknown> | undefined)?.appointment_activity_types ?? []) as Array<{ id: string; name: string }>;
   const interpreterRates = ratesData?.data ?? [];
 
@@ -102,7 +102,7 @@ export function EditAppointmentPage() {
     reset({
       date_time: toTzDateTimeInput(a.date_time as string, tz),
       duration_minutes: a.duration_minutes as number,
-      type_id: (a.type as Record<string, unknown>)?.id as string,
+      certification_id: (a.certification as Record<string, unknown>)?.id as string,
       language: a.language as string,
       interpreter_type_required: a.interpreter_type_required as "certified" | "qualified",
       appointment_activity_type_id: (a.appointment_activity_type_id as string | null) ?? null,
@@ -160,8 +160,8 @@ export function EditAppointmentPage() {
 
             <div className="space-y-2">
               <Label>{t("appointments.type")}</Label>
-              {errors.type_id && <p className="text-sm text-destructive">{errors.type_id.message}</p>}
-              <Controller name="type_id" control={control} render={({ field }) => (
+              {errors.certification_id && <p className="text-sm text-destructive">{errors.certification_id.message}</p>}
+              <Controller name="certification_id" control={control} render={({ field }) => (
                 <div className="flex gap-2">
                   {certQualTypes.map((ty) => (
                     <button

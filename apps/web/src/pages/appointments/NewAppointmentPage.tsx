@@ -28,7 +28,7 @@ const LANGUAGES = ["Spanish", "French", "Tagalog", "Russian", "Mandarin"];
 const schema = z.object({
   date_time: z.string().min(1),
   duration_minutes: z.coerce.number().min(15),
-  type_id: z.string().min(1),
+  certification_id: z.string().min(1),
   language: z.string().min(1),
   interpreter_type_required: z.enum(["certified", "qualified"]),
   appointment_activity_type_id: z.string().uuid().nullish(),
@@ -85,8 +85,8 @@ export function NewAppointmentPage() {
   const [selectedClinicId, setSelectedClinicId] = useState<string>(prefill?.clinic_id ?? "");
   const { data: clinicDoctors } = useClinicDoctors(selectedClinicId);
 
-  const apptTypes = ((settings as Record<string, unknown> | undefined)?.appointment_types ?? []) as Array<{ id: string; name: string }>;
-  const certQualTypes = apptTypes.filter((ty) => ty.name === "Certified" || ty.name === "Qualified");
+  const certifications = ((settings as Record<string, unknown> | undefined)?.certifications ?? []) as Array<{ id: string; name: string }>;
+  const certQualTypes = certifications.filter((c) => c.name === "Certified" || c.name === "Qualified");
   const activityTypes = ((settings as Record<string, unknown> | undefined)?.appointment_activity_types ?? []) as Array<{ id: string; name: string }>;
   const interpreterRates = ratesData?.data ?? [];
 
@@ -114,9 +114,9 @@ export function NewAppointmentPage() {
 
   // Once settings load, pre-select the Qualified appointment type (skip if duplicating — type already set)
   useEffect(() => {
-    if (prefill?.type_id) return;
+    if (prefill?.certification_id) return;
     const qualifiedType = certQualTypes.find((ty) => ty.name === "Qualified");
-    if (qualifiedType) setValue("type_id", qualifiedType.id);
+    if (qualifiedType) setValue("certification_id", qualifiedType.id);
   }, [settings]); // intentionally omitting other deps
 
   // When language is hidden, auto-select the first available language so the form can still submit
@@ -177,8 +177,8 @@ export function NewAppointmentPage() {
 
             <div className="space-y-2">
               <Label>{t("appointments.type")}</Label>
-              {errors.type_id && <p className="text-sm text-destructive">{errors.type_id.message}</p>}
-              <Controller name="type_id" control={control} render={({ field }) => (
+              {errors.certification_id && <p className="text-sm text-destructive">{errors.certification_id.message}</p>}
+              <Controller name="certification_id" control={control} render={({ field }) => (
                 <div className="flex gap-2">
                   {certQualTypes.map((ty) => (
                     <button

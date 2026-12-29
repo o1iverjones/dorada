@@ -485,11 +485,11 @@ export async function importAppointments(
 
     try {
       // Case-insensitive lookups so "In-Person" matches "in-person" etc.
-      const appointmentType = await prisma.appointmentType.findFirst({
+      const certification = await prisma.certification.findFirst({
         where: { organization_id: organizationId, name: { equals: appointmentTypeName, mode: "insensitive" }, is_active: true },
       });
-      if (!appointmentType) {
-        result.errors.push({ row: rowNum, message: `appointment_type '${appointmentTypeName}' not found` });
+      if (!certification) {
+        result.errors.push({ row: rowNum, message: `certification '${appointmentTypeName}' not found` });
         continue;
       }
 
@@ -558,7 +558,7 @@ export async function importAppointments(
           organization_id: organizationId,
           date_time: dateTime,
           duration_minutes: durationMinutes,
-          type_id: appointmentType.id,
+          certification_id: certification.id,
           language,
           interpreter_type_required: interpreterTypeRequired,
           interpreter_id: interpreterId,

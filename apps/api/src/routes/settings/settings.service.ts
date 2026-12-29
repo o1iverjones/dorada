@@ -1,8 +1,8 @@
 import type { PrismaClient } from "@prisma/client";
 import type {
   UpdateSystemSettingsBody,
-  CreateAppointmentTypeBody,
-  UpdateAppointmentTypeBody,
+  CreateCertificationBody,
+  UpdateCertificationBody,
   CreateAppointmentActivityTypeBody,
   UpdateAppointmentActivityTypeBody,
   UpdateLanguageListBody,
@@ -11,10 +11,10 @@ import type {
 import { NotFoundError, ConflictError } from "../../lib/errors.js";
 
 export async function getSettings(organizationId: string, prisma: PrismaClient) {
-  const [settings, languages, appointmentTypes, activityTypes] = await Promise.all([
+  const [settings, languages, certifications, activityTypes] = await Promise.all([
     prisma.systemSettings.findUnique({ where: { organization_id: organizationId } }),
     prisma.organizationLanguage.findMany({ where: { organization_id: organizationId }, orderBy: { name: "asc" } }),
-    prisma.appointmentType.findMany({
+    prisma.certification.findMany({
       where: { organization_id: organizationId, is_active: true },
       orderBy: { name: "asc" },
     }),
@@ -46,7 +46,7 @@ export async function getSettings(organizationId: string, prisma: PrismaClient) 
     contact_email: settings?.contact_email ?? null,
     contact_phone: settings?.contact_phone ?? null,
     languages,
-    appointment_types: appointmentTypes,
+    certifications,
     appointment_activity_types: activityTypes,
   };
 }
@@ -100,8 +100,8 @@ export async function updateSettings(body: UpdateSystemSettingsBody, organizatio
   return getSettings(organizationId, prisma);
 }
 
-export async function createAppointmentType(body: CreateAppointmentTypeBody, organizationId: string, prisma: PrismaClient) {
-  return prisma.appointmentType.create({
+export async function createCertification(body: CreateCertificationBody, organizationId: string, prisma: PrismaClient) {
+  return prisma.certification.create({
     data: {
       organization_id: organizationId,
       name: body.name,
@@ -111,16 +111,16 @@ export async function createAppointmentType(body: CreateAppointmentTypeBody, org
   });
 }
 
-export async function updateAppointmentType(
+export async function updateCertification(
   id: string,
-  body: UpdateAppointmentTypeBody,
+  body: UpdateCertificationBody,
   organizationId: string,
   prisma: PrismaClient,
 ) {
-  const type = await prisma.appointmentType.findUnique({ where: { id } });
-  if (!type || type.organization_id !== organizationId) throw new NotFoundError("APPOINTMENT_TYPE_NOT_FOUND", "Not found");
+  const cert = await prisma.certification.findUnique({ where: { id } });
+  if (!cert || cert.organization_id !== organizationId) throw new NotFoundError("CERTIFICATION_NOT_FOUND", "Not found");
 
-  return prisma.appointmentType.update({
+  return prisma.certification.update({
     where: { id },
     data: {
       ...(body.name ? { name: body.name } : {}),
@@ -130,16 +130,16 @@ export async function updateAppointmentType(
   });
 }
 
-export async function deactivateAppointmentType(id: string, organizationId: string, prisma: PrismaClient) {
-  const type = await prisma.appointmentType.findUnique({ where: { id } });
-  if (!type || type.organization_id !== organizationId) throw new NotFoundError("APPOINTMENT_TYPE_NOT_FOUND", "Not found");
+export async function deactivateCertification(id: string, organizationId: string, prisma: PrismaClient) {
+  const cert = await prisma.certification.findUnique({ where: { id } });
+  if (!cert || cert.organization_id !== organizationId) throw new NotFoundError("CERTIFICATION_NOT_FOUND", "Not found");
 
   const upcoming = await prisma.appointment.count({
-    where: { type_id: id, status: { in: ["accepted", "in_progress"] }, date_time: { gte: new Date() } },
+    where: { certification_id: id, status: { in: ["accepted", "in_progress"] }, date_time: { gte: new Date() } },
   });
-  if (upcoming > 0) throw new ConflictError("HAS_UPCOMING_APPOINTMENTS", "Type has upcoming appointments");
+  if (upcoming > 0) throw new ConflictError("HAS_UPCOMING_APPOINTMENTS", "Certification has upcoming appointments");
 
-  await prisma.appointmentType.update({ where: { id }, data: { is_active: false } });
+  await prisma.certification.update({ where: { id }, data: { is_active: false } });
 }
 
 export async function createAppointmentActivityType(body: CreateAppointmentActivityTypeBody, organizationId: string, prisma: PrismaClient) {

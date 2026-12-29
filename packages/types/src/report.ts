@@ -9,7 +9,7 @@ export const ReportFiltersSchema = z.object({
   clinic_ids: z.array(UuidSchema).optional(),
   statuses: z.array(z.string()).optional(),
   language: z.string().optional(),
-  type_id: UuidSchema.optional(),
+  certification_id: UuidSchema.optional(),
 });
 
 export const ReportOptionsSchema = z.object({

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useSystemSettings, useUpdateSystemSettings, useInterpreterRates, useUpdateAppointmentType, useDeleteAppointmentType, useReminderConfigs, useCreateReminderConfig, useUpdateReminderConfig, useDeleteReminderConfig, type ReminderConfig } from "../../hooks/useSettings.js";
+import { useSystemSettings, useUpdateSystemSettings, useInterpreterRates, useUpdateCertification, useDeleteCertification, useReminderConfigs, useCreateReminderConfig, useUpdateReminderConfig, useDeleteReminderConfig, type ReminderConfig } from "../../hooks/useSettings.js";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api.js";
 import { PageHeader } from "../../components/shared/PageHeader.js";
@@ -17,7 +17,7 @@ import { useCities, useCreateCity, useRenameCity, useDeleteCity } from "../../ho
 import { cn } from "../../lib/utils.js";
 
 interface Language { id?: string; code: string; name: string; active: boolean; }
-interface AppointmentType { id: string; name: string; pay_model: string; minimum_billable_minutes: number; is_active: boolean; }
+interface Certification { id: string; name: string; pay_model: string; minimum_billable_minutes: number; is_active: boolean; }
 
 function CitiesCard() {
   const { data: cities = [] } = useCities();
@@ -205,11 +205,11 @@ function ActivityTypeRow({ at, onUpdate, onDelete }: { at: { id: string; name: s
   );
 }
 
-function AppointmentTypeRow({ ty, t }: { ty: AppointmentType; t: (k: string) => string }) {
+function CertificationRow({ ty, t }: { ty: Certification; t: (k: string) => string }) {
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({ name: "", pay_model: "hourly", minimum_billable_hours: 1 });
-  const update = useUpdateAppointmentType(ty.id);
-  const remove = useDeleteAppointmentType(ty.id);
+  const update = useUpdateCertification(ty.id);
+  const remove = useDeleteCertification(ty.id);
 
   function startEdit() {
     setForm({ name: ty.name, pay_model: ty.pay_model, minimum_billable_hours: ty.minimum_billable_minutes / 60 });
@@ -525,7 +525,7 @@ export function SettingsPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["system-settings"] }),
   });
   const createType = useMutation({
-    mutationFn: (body: unknown) => api.post("/settings/appointment-types", body),
+    mutationFn: (body: unknown) => api.post("/settings/certifications", body),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["system-settings"] }),
   });
   const createActivityType = useMutation({
@@ -606,7 +606,7 @@ export function SettingsPage() {
 
   const s = settings as Record<string, unknown> | undefined;
   const languages = (s?.languages ?? []) as Language[];
-  const types = (s?.appointment_types ?? []) as AppointmentType[];
+  const types = (s?.certifications ?? []) as Certification[];
   const activityTypes = (s?.appointment_activity_types ?? []) as Array<{ id: string; name: string; is_active: boolean }>;
 
   return (
@@ -758,11 +758,11 @@ export function SettingsPage() {
       </Card>
 
       <Card>
-        <CardHeader><CardTitle>{t("settings.appointment_types")}</CardTitle></CardHeader>
+        <CardHeader><CardTitle>{t("settings.certifications")}</CardTitle></CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-2">
             {types.map((ty) => (
-              <AppointmentTypeRow key={ty.id} ty={ty} t={t} />
+              <CertificationRow key={ty.id} ty={ty} t={t} />
             ))}
           </div>
           <div className="grid gap-3 sm:grid-cols-3">

@@ -23,26 +23,26 @@ export function useLanguages() {
   });
 }
 
-export function useAppointmentTypes() {
+export function useCertifications() {
   return useQuery({
-    queryKey: ["appointment-types"],
-    queryFn: () => api.get<{ data: unknown[] }>("/settings/appointment-types"),
+    queryKey: ["certifications"],
+    queryFn: () => api.get<{ data: unknown[] }>("/settings/certifications"),
   });
 }
 
-export function useUpdateAppointmentType(id: string) {
+export function useUpdateCertification(id: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: { name?: string; pay_model?: string; minimum_billable_minutes?: number }) =>
-      api.patch(`/settings/appointment-types/${id}`, body),
+      api.patch(`/settings/certifications/${id}`, body),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["system-settings"] }),
   });
 }
 
-export function useDeleteAppointmentType(id: string) {
+export function useDeleteCertification(id: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => api.delete(`/settings/appointment-types/${id}`),
+    mutationFn: () => api.delete(`/settings/certifications/${id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["system-settings"] }),
   });
 }
