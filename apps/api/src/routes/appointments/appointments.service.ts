@@ -507,7 +507,15 @@ export async function patchClockTimes(
   prisma: PrismaClient,
 ) {
   const [appt, settings] = await Promise.all([
-    prisma.appointment.findUnique({ where: { id }, include: { patient: { select: { name: true } } } }),
+    prisma.appointment.findUnique({
+      where: { id },
+      include: {
+        patient: { select: { name: true } },
+        type: true,
+        interpreter: { select: { pay_rate: true } },
+        invoice: { select: { id: true } },
+      },
+    }),
     prisma.systemSettings.findUnique({ where: { organization_id: organizationId } }),
   ]);
   ensureTenant(appt, organizationId, "APPOINTMENT_NOT_FOUND");
@@ -521,6 +529,11 @@ export async function patchClockTimes(
   const outTime = clockOut ?? appt!.clock_out_time;
   const actualMinutes = inTime && outTime ? Math.round((outTime.getTime() - inTime.getTime()) / 60000) : undefined;
 
+  // Calculate billable minutes when clock_out is being set
+  const billableMinutes = (actualMinutes !== undefined && appt!.type)
+    ? Math.max(actualMinutes, appt!.type.minimum_billable_minutes)
+    : undefined;
+
   const shouldComplete =
     clockOut !== undefined &&
     appt!.status !== "completed" &&
@@ -533,9 +546,37 @@ export async function patchClockTimes(
       ...(patientArrived !== undefined ? { patient_arrived_at: patientArrived } : {}),
       ...(clockOut !== undefined ? { clock_out_time: clockOut } : {}),
       ...(actualMinutes !== undefined ? { actual_duration_minutes: actualMinutes } : {}),
+      ...(billableMinutes !== undefined ? { billable_duration_minutes: billableMinutes } : {}),
       ...(shouldComplete ? { status: "completed" } : {}),
     },
   });
+
+  // Generate invoice when admin sets clock_out, same as interpreter clock-out flow
+  if (clockOut !== undefined && appt!.interpreter_id && !appt!.invoice) {
+    let payRate = appt!.pay_rate ? Number(appt!.pay_rate) : null;
+    if (!payRate) payRate = appt!.pre_auth_amount ? Number(appt!.pre_auth_amount) : null;
+    if (!payRate) payRate = appt!.interpreter?.pay_rate ? Number(appt!.interpreter.pay_rate) : null;
+    if (!payRate) {
+      const isQualified = appt!.interpreter_type_required.toLowerCase() === "qualified";
+      payRate = settings
+        ? Number(isQualified ? settings.default_pay_rate_qualified : settings.default_pay_rate_certified)
+        : 30;
+    }
+    const mins = billableMinutes ?? actualMinutes ?? 0;
+    const amount = payRate * (mins / 60.0);
+
+    await prisma.invoice.create({
+      data: {
+        organization_id: appt!.organization_id,
+        appointment_id: id,
+        interpreter_id: appt!.interpreter_id,
+        status: "submitted",
+        amount,
+        billable_minutes: mins,
+        pay_rate: payRate,
+      },
+    });
+  }
 
   const tz = settings?.timezone ?? "America/Los_Angeles";
   const fmtTime = (d: Date) => new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: tz }).format(d);
