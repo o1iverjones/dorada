@@ -85,7 +85,7 @@ export function CalendarPage() {
   }, [tz]);
   const today = useMemo(() => {
     const [y, m, d] = todayStr.split("-").map(Number);
-    return new Date(y, m - 1, d);
+    return new Date(y, m - 1, d, 12);
   }, [todayStr]);
   const [view, setView] = useState<View>(() => {
     const stored = localStorage.getItem("dorada_calendar_view");
@@ -97,7 +97,7 @@ export function CalendarPage() {
     if (stored) {
       const dateStr = new Date(stored).toLocaleDateString("en-CA", { timeZone: tz });
       const [sy, sm, sd] = dateStr.split("-").map(Number);
-      const d = new Date(sy, sm - 1, sd);
+      const d = new Date(sy, sm - 1, sd, 12);
       if (!isNaN(d.getTime())) return d;
     }
     return today;
@@ -146,7 +146,7 @@ export function CalendarPage() {
 
   const weekStartStr = currentDate.toLocaleDateString("en-CA", { timeZone: tz });
   const [wsY, wsM, wsD] = weekStartStr.split("-").map(Number);
-  const weekStart = new Date(wsY, wsM - 1, wsD);
+  const weekStart = new Date(wsY, wsM - 1, wsD, 12);
   const weekEnd = new Date(weekStart);
   weekEnd.setDate(weekEnd.getDate() + 6);
   const weekDays = Array.from({ length: 7 }, (_, i) => {
@@ -240,12 +240,12 @@ export function CalendarPage() {
   // ── Navigation ─────────────────────────────────────────────────────────────
 
   function prev() {
-    if (view === "month") changeDate(new Date(year, month - 1, 1));
+    if (view === "month") changeDate(new Date(year, month - 1, 1, 12));
     else if (view === "week") { const d = new Date(currentDate); d.setDate(d.getDate() - 7); changeDate(d); }
     else { const d = new Date(currentDate); d.setDate(d.getDate() - 1); changeDate(d); }
   }
   function next() {
-    if (view === "month") changeDate(new Date(year, month + 1, 1));
+    if (view === "month") changeDate(new Date(year, month + 1, 1, 12));
     else if (view === "week") { const d = new Date(currentDate); d.setDate(d.getDate() + 7); changeDate(d); }
     else { const d = new Date(currentDate); d.setDate(d.getDate() + 1); changeDate(d); }
   }
@@ -477,7 +477,7 @@ export function CalendarPage() {
                   onDrillMonthChange={setPickerDrillMonth}
                   onYearChange={setPickerYear}
                   onSelect={(y, m, d) => {
-                    changeDate(new Date(y, m, d));
+                    changeDate(new Date(y, m, d, 12));
                     setDatePickerOpen(false);
                   }}
                   onClose={() => setDatePickerOpen(false)}
