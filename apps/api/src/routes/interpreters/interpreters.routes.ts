@@ -11,7 +11,7 @@ import {
   CreateAvailabilityBlockBodySchema,
 } from "@dorada/types";
 import { authenticateAdmin, authenticateInterpreter } from "../../middleware/auth.js";
-import { requirePermission } from "../../middleware/rbac.js";
+import { requirePermission, requireAnyPermission } from "../../middleware/rbac.js";
 import type { JwtPayload } from "../../middleware/auth.js";
 import {
   listInterpreters, getInterpreter, createInterpreter, updateInterpreter,
@@ -28,7 +28,7 @@ const UPLOADS_DIR = join(__dirname, "..", "..", "..", "uploads");
 const ALLOWED_MIME = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 export default async function interpreterRoutes(fastify: FastifyInstance) {
-  fastify.get("/", { preHandler: [authenticateAdmin, requirePermission("manage_interpreters")] }, async (req, reply) => {
+  fastify.get("/", { preHandler: [authenticateAdmin, requireAnyPermission("manage_interpreters", "manage_appointments")] }, async (req, reply) => {
     const query = InterpreterListQuerySchema.parse(req.query);
     const payload = req.user as JwtPayload;
     return reply.send(await listInterpreters(query, payload.organization_id, fastify.prisma));

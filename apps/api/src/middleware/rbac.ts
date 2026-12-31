@@ -14,3 +14,15 @@ export function requirePermission(permission: Permission) {
     }
   };
 }
+
+export function requireAnyPermission(...permissions: Permission[]) {
+  return async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {
+    const payload = request.user as JwtPayload;
+    if (!permissions.some((p) => payload.permissions?.includes(p))) {
+      const error = new ForbiddenError("FORBIDDEN", `One of these permissions required: ${permissions.join(", ")}`);
+      return reply
+        .status(error.statusCode)
+        .send({ error: { code: error.code, message: error.message } });
+    }
+  };
+}
