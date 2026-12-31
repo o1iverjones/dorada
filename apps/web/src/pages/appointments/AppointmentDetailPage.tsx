@@ -204,17 +204,22 @@ export function AppointmentDetailPage() {
   const clinicCity = clinicCityRaw?.toLowerCase() ?? null;
   const clinicCityDisplay = clinicCityRaw ?? null;
   const allInterpreterList = (interpreters?.data ?? []) as Array<Record<string, unknown>>;
-  const cityMatchedInterpreters = clinicCity
-    ? allInterpreterList.filter((i) =>
-        ((i.preferred_cities as string[] | undefined) ?? []).some(
-          (c) => c.trim().toLowerCase() === clinicCity,
-        ),
-      )
-    : allInterpreterList;
-  // Fall back to all interpreters if none match the clinic city
-  const interpretersForOffer = cityMatchedInterpreters.length > 0 ? cityMatchedInterpreters : allInterpreterList;
-  const cityFilterApplied = clinicCity !== null && cityMatchedInterpreters.length > 0;
-  const cityFilterNoMatch = clinicCity !== null && cityMatchedInterpreters.length === 0;
+  const cityMatchedIds = new Set(
+    clinicCity
+      ? allInterpreterList
+          .filter((i) =>
+            ((i.preferred_cities as string[] | undefined) ?? []).some(
+              (c) => c.trim().toLowerCase() === clinicCity,
+            ),
+          )
+          .map((i) => i.id as string)
+      : allInterpreterList.map((i) => i.id as string),
+  );
+  const interpretersForOffer = [...allInterpreterList].sort((a, b) => {
+    const aMatch = cityMatchedIds.has(a.id as string) ? 0 : 1;
+    const bMatch = cityMatchedIds.has(b.id as string) ? 0 : 1;
+    return aMatch - bMatch;
+  });
 
   if (isLoading) return <LoadingSpinner />;
   if (!appt || !a) return <p>{t("common.not_found")}</p>;
@@ -794,14 +799,9 @@ export function AppointmentDetailPage() {
           <CardHeader className="flex flex-row items-center justify-between gap-4">
             <div>
               <CardTitle>{t("appointments.select_interpreters")}</CardTitle>
-              {cityFilterApplied && (
+              {clinicCityDisplay && (
                 <p className="text-xs text-muted-foreground mt-1">
-                  {t("appointments.city_filter_active").replace("{{city}}", clinicCityDisplay ?? "")}
-                </p>
-              )}
-              {cityFilterNoMatch && (
-                <p className="text-xs text-amber-600 mt-1">
-                  {t("appointments.city_filter_no_match").replace("{{city}}", clinicCityDisplay ?? "")}
+                  {t("appointments.city_filter_active").replace("{{city}}", clinicCityDisplay)}
                 </p>
               )}
             </div>
@@ -814,6 +814,7 @@ export function AppointmentDetailPage() {
               interpreters={interpretersForOffer}
               offers={(a.offers as Array<Record<string, unknown>>) ?? []}
               excludedFromClinic={excludedFromClinic}
+              cityMatchedIds={cityMatchedIds}
               selectedInterpreters={selectedInterpreters}
               setSelectedInterpreters={setSelectedInterpreters}
               interpreterConflicts={interpreterConflicts ?? {}}
@@ -1536,6 +1537,7 @@ function InterpreterSearch({
   interpreters,
   offers,
   excludedFromClinic,
+  cityMatchedIds,
   selectedInterpreters,
   setSelectedInterpreters,
   interpreterConflicts,
@@ -1545,6 +1547,7 @@ function InterpreterSearch({
   interpreters: Array<Record<string, unknown>>;
   offers: Array<Record<string, unknown>>;
   excludedFromClinic: Set<string>;
+  cityMatchedIds: Set<string>;
   selectedInterpreters: string[];
   setSelectedInterpreters: React.Dispatch<React.SetStateAction<string[]>>;
   interpreterConflicts: InterpreterConflictsMap;
@@ -1604,6 +1607,9 @@ function InterpreterSearch({
                 />
                 <span className="text-sm font-medium">{interp.name as string}</span>
                 <span className="text-sm text-muted-foreground capitalize">{interp.type as string}</span>
+                {!cityMatchedIds.has(interp.id as string) && (
+                  <span className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-gray-100 text-gray-500 border border-gray-200">{t("appointments.outside_preferred_area")}</span>
+                )}
                 {interp.is_active === false && (
                   <span className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-red-100 text-red-700">{t("common.inactive")}</span>
                 )}
