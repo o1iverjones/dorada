@@ -7,6 +7,7 @@ import { useInterpreters } from "../../hooks/useInterpreters.js";
 import { useClinic, useClinics, useClinicDoctors } from "../../hooks/useClinics.js";
 import { useAgencies } from "../../hooks/useAgencies.js";
 import { usePatients, useUpdatePatient } from "../../hooks/usePatients.js";
+import { useDebouncedSearch } from "../../hooks/useDebouncedSearch.js";
 import { useOrgTimezone, useSystemSettings, useInterpreterRates, useShowLanguage } from "../../hooks/useSettings.js";
 import { formatInTz, toTzDateTimeInput, fromTzDateTimeInput } from "../../lib/timezone.js";
 import { PageHeader } from "../../components/shared/PageHeader.js";
@@ -19,6 +20,7 @@ import { Button } from "../../components/ui/button.js";
 import { Input } from "../../components/ui/input.js";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "../../components/ui/dialog.js";
 import { toast } from "../../hooks/use-toast.js";
+import { getApiErrorMessage } from "../../lib/api.js";
 import { MapPin, ParkingCircle, ExternalLink, ClipboardList, StickyNote, Copy, Pencil, FileCheck, Images, AlertTriangle, UserX } from "lucide-react";
 import { DateTimePicker } from "../../components/ui/date-time-picker.js";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select.js";
@@ -119,6 +121,7 @@ export function AppointmentDetailPage() {
   const [clockInForm, setClockInForm] = useState("");
   const [patientArrivedForm, setPatientArrivedForm] = useState("");
   const [clockOutForm, setClockOutForm] = useState("");
+  const [debouncedPatientSearch, handlePatientSearch] = useDebouncedSearch();
   const [confirmUnassign, setConfirmUnassign] = useState(false);
   const [editingPayRate, setEditingPayRate] = useState(false);
   const [payRateForm, setPayRateForm] = useState("");
@@ -160,7 +163,10 @@ export function AppointmentDetailPage() {
   // Lookup data for edit mode
   const { data: clinicsData } = useClinics({ limit: "500" });
   const { data: agenciesData } = useAgencies({ limit: "500" });
-  const { data: patientsData } = usePatients({ limit: "500" });
+  const { data: patientsData } = usePatients({
+    limit: "50",
+    ...(debouncedPatientSearch ? { search: debouncedPatientSearch } : {}),
+  });
   const { data: settings } = useSystemSettings();
   const { data: ratesData } = useInterpreterRates();
 
@@ -204,17 +210,22 @@ export function AppointmentDetailPage() {
   const clinicCity = clinicCityRaw?.toLowerCase() ?? null;
   const clinicCityDisplay = clinicCityRaw ?? null;
   const allInterpreterList = (interpreters?.data ?? []) as Array<Record<string, unknown>>;
-  const cityMatchedInterpreters = clinicCity
-    ? allInterpreterList.filter((i) =>
-        ((i.preferred_cities as string[] | undefined) ?? []).some(
-          (c) => c.trim().toLowerCase() === clinicCity,
-        ),
-      )
-    : allInterpreterList;
-  // Fall back to all interpreters if none match the clinic city
-  const interpretersForOffer = cityMatchedInterpreters.length > 0 ? cityMatchedInterpreters : allInterpreterList;
-  const cityFilterApplied = clinicCity !== null && cityMatchedInterpreters.length > 0;
-  const cityFilterNoMatch = clinicCity !== null && cityMatchedInterpreters.length === 0;
+  const cityMatchedIds = new Set(
+    clinicCity
+      ? allInterpreterList
+          .filter((i) =>
+            ((i.preferred_cities as string[] | undefined) ?? []).some(
+              (c) => c.trim().toLowerCase() === clinicCity,
+            ),
+          )
+          .map((i) => i.id as string)
+      : allInterpreterList.map((i) => i.id as string),
+  );
+  const interpretersForOffer = [...allInterpreterList].sort((a, b) => {
+    const aMatch = cityMatchedIds.has(a.id as string) ? 0 : 1;
+    const bMatch = cityMatchedIds.has(b.id as string) ? 0 : 1;
+    return aMatch - bMatch;
+  });
 
   if (isLoading) return <LoadingSpinner />;
   if (!appt || !a) return <p>{t("common.not_found")}</p>;
@@ -290,8 +301,8 @@ export function AppointmentDetailPage() {
     try {
       await cancel.mutateAsync(undefined);
       toast({ title: t("appointments.cancelled") });
-    } catch {
-      toast({ title: t("common.error"), variant: "destructive" });
+    } catch (err) {
+      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
     }
   }
 
@@ -299,8 +310,8 @@ export function AppointmentDetailPage() {
     try {
       await reactivate.mutateAsync(undefined);
       toast({ title: t("appointments.reactivated") });
-    } catch {
-      toast({ title: t("common.error"), variant: "destructive" });
+    } catch (err) {
+      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
     }
   }
 
@@ -414,7 +425,7 @@ export function AppointmentDetailPage() {
               <div className="px-6 py-2.5 even:bg-muted/40">
                 {editing ? (
                   <InlineRow label={t("appointments.patient")}>
-                    <AutocompleteInput options={patientOptions} value={form.patient_id} onChange={(v) => set("patient_id", v)} placeholder={t("common.search")} />
+                    <AutocompleteInput options={patientOptions} value={form.patient_id} onChange={(v) => set("patient_id", v)} onSearchChange={handlePatientSearch} placeholder={t("common.search")} />
                   </InlineRow>
                 ) : (
                   <Field label={t("appointments.patient")} value={
@@ -549,7 +560,7 @@ export function AppointmentDetailPage() {
                             await patchPayRate.mutateAsync(val);
                             setEditingPayRate(false);
                             toast({ title: t("common.saved") });
-                          } catch { toast({ title: t("common.error"), variant: "destructive" }); }
+                          } catch (err) { toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" }); }
                         }}
                       >{t("common.save")}</Button>
                       <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setEditingPayRate(false)}>{t("common.cancel")}</Button>
@@ -575,7 +586,7 @@ export function AppointmentDetailPage() {
                             try {
                               await patchPayRate.mutateAsync(null);
                               toast({ title: t("common.saved") });
-                            } catch { toast({ title: t("common.error"), variant: "destructive" }); }
+                            } catch (err) { toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" }); }
                           }}
                         >{t("appointments.pay_rate_clear")}</button>
                       )}
@@ -759,7 +770,7 @@ export function AppointmentDetailPage() {
                                 onChange={() => {
                                   manualConfirm.mutate((o.interpreter as Record<string, unknown>)?.id as string, {
                                     onSuccess: () => toast({ title: t("appointments.manually_accepted") }),
-                                    onError: () => toast({ title: t("common.error"), variant: "destructive" }),
+                                    onError: (err) => toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" }),
                                   });
                                 }}
                               />
@@ -771,7 +782,7 @@ export function AppointmentDetailPage() {
                             disabled={deleteOffer.isPending}
                             onClick={() => deleteOffer.mutate(o.id as string, {
                               onSuccess: () => toast({ title: "Offer deleted" }),
-                              onError: () => toast({ title: t("common.error"), variant: "destructive" }),
+                              onError: (err) => toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" }),
                             })}
                             className="text-xs font-medium text-red-600 hover:text-red-800 hover:underline disabled:opacity-40"
                           >
@@ -794,14 +805,9 @@ export function AppointmentDetailPage() {
           <CardHeader className="flex flex-row items-center justify-between gap-4">
             <div>
               <CardTitle>{t("appointments.select_interpreters")}</CardTitle>
-              {cityFilterApplied && (
+              {clinicCityDisplay && (
                 <p className="text-xs text-muted-foreground mt-1">
-                  {t("appointments.city_filter_active").replace("{{city}}", clinicCityDisplay ?? "")}
-                </p>
-              )}
-              {cityFilterNoMatch && (
-                <p className="text-xs text-amber-600 mt-1">
-                  {t("appointments.city_filter_no_match").replace("{{city}}", clinicCityDisplay ?? "")}
+                  {t("appointments.city_filter_active").replace("{{city}}", clinicCityDisplay)}
                 </p>
               )}
             </div>
@@ -814,6 +820,7 @@ export function AppointmentDetailPage() {
               interpreters={interpretersForOffer}
               offers={(a.offers as Array<Record<string, unknown>>) ?? []}
               excludedFromClinic={excludedFromClinic}
+              cityMatchedIds={cityMatchedIds}
               selectedInterpreters={selectedInterpreters}
               setSelectedInterpreters={setSelectedInterpreters}
               interpreterConflicts={interpreterConflicts ?? {}}
@@ -880,8 +887,8 @@ export function AppointmentDetailPage() {
                       await refetch();
                       toast({ title: t("common.saved") });
                       setEditingPatientArrived(false);
-                    } catch {
-                      toast({ title: t("common.error"), variant: "destructive" });
+                    } catch (err) {
+                      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
                     }
                   }}>{t("common.save")}</Button>
                   <Button size="sm" variant="outline" onClick={() => setEditingPatientArrived(false)}>{t("common.cancel")}</Button>
@@ -916,8 +923,8 @@ export function AppointmentDetailPage() {
                       await refetch();
                       toast({ title: t("common.saved") });
                       setEditingClockOut(false);
-                    } catch {
-                      toast({ title: t("common.error"), variant: "destructive" });
+                    } catch (err) {
+                      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
                     }
                   }}>{t("common.save")}</Button>
                   <Button size="sm" variant="outline" onClick={() => setEditingClockOut(false)}>{t("common.cancel")}</Button>
@@ -1536,6 +1543,7 @@ function InterpreterSearch({
   interpreters,
   offers,
   excludedFromClinic,
+  cityMatchedIds,
   selectedInterpreters,
   setSelectedInterpreters,
   interpreterConflicts,
@@ -1545,6 +1553,7 @@ function InterpreterSearch({
   interpreters: Array<Record<string, unknown>>;
   offers: Array<Record<string, unknown>>;
   excludedFromClinic: Set<string>;
+  cityMatchedIds: Set<string>;
   selectedInterpreters: string[];
   setSelectedInterpreters: React.Dispatch<React.SetStateAction<string[]>>;
   interpreterConflicts: InterpreterConflictsMap;
@@ -1604,6 +1613,9 @@ function InterpreterSearch({
                 />
                 <span className="text-sm font-medium">{interp.name as string}</span>
                 <span className="text-sm text-muted-foreground capitalize">{interp.type as string}</span>
+                {!cityMatchedIds.has(interp.id as string) && (
+                  <span className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-gray-100 text-gray-500 border border-gray-200">{t("appointments.outside_preferred_area")}</span>
+                )}
                 {interp.is_active === false && (
                   <span className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-red-100 text-red-700">{t("common.inactive")}</span>
                 )}

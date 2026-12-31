@@ -18,7 +18,8 @@ import { Button } from "../../components/ui/button.js";
 import { Input } from "../../components/ui/input.js";
 import { Label } from "../../components/ui/label.js";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "../../components/ui/dialog.js";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useDebouncedSearch } from "../../hooks/useDebouncedSearch.js";
 import { toast } from "../../hooks/use-toast.js";
 import { DateTimePicker } from "../../components/ui/date-time-picker.js";
 import { formatInTz } from "../../lib/timezone.js";
@@ -61,20 +62,15 @@ export function NewAppointmentPage() {
   const { data: clinics } = useClinics({ limit: "500" });
   const { data: agencies } = useAgencies({ limit: "500" });
   const { data: prefillPatient } = usePatient(prefill?.patient_id ?? "");
-  const [debouncedPatientSearch, setDebouncedPatientSearch] = useState("");
+  const [debouncedPatientSearch, handlePatientSearch] = useDebouncedSearch();
   const patientSearchSeeded = useRef(false);
   useEffect(() => {
     if (prefillPatient && !patientSearchSeeded.current) {
       const name = (prefillPatient as Record<string, unknown>).name as string;
-      if (name) setDebouncedPatientSearch(name);
+      if (name) handlePatientSearch(name);
       patientSearchSeeded.current = true;
     }
-  }, [prefillPatient]);
-  const patientDebounceRef = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const handlePatientSearch = useCallback((text: string) => {
-    clearTimeout(patientDebounceRef.current);
-    patientDebounceRef.current = setTimeout(() => setDebouncedPatientSearch(text), 250);
-  }, []);
+  }, [prefillPatient, handlePatientSearch]);
   const { data: patients } = usePatients({
     limit: "50",
     ...(debouncedPatientSearch ? { search: debouncedPatientSearch } : {}),

@@ -15,6 +15,7 @@ import { PhoneInput } from "../../components/ui/PhoneInput.js";
 import { Label } from "../../components/ui/label.js";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select.js";
 import { toast } from "../../hooks/use-toast.js";
+import { getApiErrorMessage } from "../../lib/api.js";
 import { X } from "lucide-react";
 
 const schema = z.object({
@@ -48,7 +49,7 @@ export function NewInterpreterPage() {
 
   const { register, control, handleSubmit, watch, setValue, formState: { errors, isSubmitting } } = useForm<FormData>({
     resolver: zodResolver(schema),
-    defaultValues: { type: "qualified", languages: [], preferred_cities: [] },
+    defaultValues: { type: "qualified", languages: ["es"], preferred_cities: [] },
   });
 
   useEffect(() => {
@@ -99,8 +100,8 @@ export function NewInterpreterPage() {
       const created = await create.mutateAsync(payload) as { id: string };
       toast({ title: t("interpreters.created") });
       navigate(`/interpreters/${created.id}`);
-    } catch {
-      toast({ title: t("common.error"), variant: "destructive" });
+    } catch (err) {
+      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
     }
   }
 

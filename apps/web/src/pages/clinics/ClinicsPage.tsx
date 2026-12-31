@@ -13,6 +13,7 @@ import { formatPhone } from "../../lib/phone.js";
 import { Label } from "../../components/ui/label.js";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "../../components/ui/dialog.js";
 import { toast } from "../../hooks/use-toast.js";
+import { getApiErrorMessage } from "../../lib/api.js";
 import { Plus } from "lucide-react";
 
 const US_STATES: [string, string][] = [
@@ -79,8 +80,8 @@ export function ClinicsPage() {
       toast({ title: t("clinics.created") });
       setOpen(false);
       navigate(`/clinics/${created.id}`);
-    } catch {
-      toast({ title: t("common.error"), variant: "destructive" });
+    } catch (err) {
+      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
     }
   }
 

@@ -63,8 +63,8 @@ export async function createUser(
 export async function listRoles(organizationId: string, prisma: PrismaClient) {
   const roles = await prisma.role.findMany({
     where: { organization_id: organizationId },
-    include: { permissions: true },
-    orderBy: { name: "asc" },
+    include: { permissions: true, _count: { select: { users: true } } },
+    orderBy: { created_at: "asc" },
   });
   return {
     data: roles.map((r) => ({
@@ -72,6 +72,7 @@ export async function listRoles(organizationId: string, prisma: PrismaClient) {
       name: r.name,
       is_system: r.is_system,
       permissions: r.permissions.map((p) => p.permission),
+      user_count: r._count.users,
     })),
   };
 }
@@ -147,6 +148,78 @@ export async function createRole(
   });
 
   return { id: role.id, name: role.name, is_system: role.is_system, permissions: role.permissions.map((p) => p.permission) };
+}
+
+export async function updateRole(
+  id: string,
+  body: { name?: string; permissions?: string[] },
+  organizationId: string,
+  prisma: PrismaClient,
+) {
+  const role = await prisma.role.findUnique({
+    where: { id },
+    include: { permissions: true, _count: { select: { users: true } } },
+  });
+  if (!role || role.organization_id !== organizationId) throw new NotFoundError("ROLE_NOT_FOUND", "Role not found");
+
+  if (body.name && body.name !== role.name) {
+    const dup = await prisma.role.findUnique({
+      where: { organization_id_name: { organization_id: organizationId, name: body.name } },
+    });
+    if (dup) throw new ConflictError("ROLE_NAME_TAKEN", "A role with that name already exists");
+  }
+
+  if (body.permissions) {
+    const hadSettings = role.permissions.some((p) => p.permission === "manage_system_settings");
+    const willHaveSettings = body.permissions.includes("manage_system_settings");
+    if (hadSettings && !willHaveSettings) {
+      const otherRolesWithSettings = await prisma.rolePermission.count({
+        where: { permission: "manage_system_settings", role: { organization_id: organizationId, id: { not: id } } },
+      });
+      if (otherRolesWithSettings === 0) {
+        throw new ForbiddenError("LOCKOUT_PREVENTION", "Cannot remove manage_system_settings — at least one role must keep it");
+      }
+    }
+  }
+
+  const updated = await prisma.$transaction(async (tx) => {
+    if (body.permissions) {
+      await tx.rolePermission.deleteMany({ where: { role_id: id } });
+      await tx.rolePermission.createMany({ data: body.permissions.map((p) => ({ role_id: id, permission: p })) });
+    }
+    return tx.role.update({
+      where: { id },
+      data: body.name ? { name: body.name } : {},
+      include: { permissions: true, _count: { select: { users: true } } },
+    });
+  });
+
+  return { id: updated.id, name: updated.name, is_system: updated.is_system, permissions: updated.permissions.map((p) => p.permission), user_count: updated._count.users };
+}
+
+export async function deleteRole(id: string, organizationId: string, prisma: PrismaClient) {
+  const role = await prisma.role.findUnique({
+    where: { id },
+    include: { permissions: true, _count: { select: { users: true } } },
+  });
+  if (!role || role.organization_id !== organizationId) throw new NotFoundError("ROLE_NOT_FOUND", "Role not found");
+
+  if (role._count.users > 0) {
+    throw new ConflictError("ROLE_HAS_USERS", `Cannot delete — ${role._count.users} user(s) are assigned to this role`);
+  }
+
+  const hasSettings = role.permissions.some((p) => p.permission === "manage_system_settings");
+  if (hasSettings) {
+    const otherRolesWithSettings = await prisma.rolePermission.count({
+      where: { permission: "manage_system_settings", role: { organization_id: organizationId, id: { not: id } } },
+    });
+    if (otherRolesWithSettings === 0) {
+      throw new ForbiddenError("LOCKOUT_PREVENTION", "Cannot delete the only role with manage_system_settings");
+    }
+  }
+
+  await prisma.role.delete({ where: { id } });
+  return { id, name: role.name };
 }
 
 export async function deleteUser(

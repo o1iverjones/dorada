@@ -13,6 +13,7 @@ import { formatPhone } from "../../lib/phone.js";
 import { Label } from "../../components/ui/label.js";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "../../components/ui/dialog.js";
 import { toast } from "../../hooks/use-toast.js";
+import { getApiErrorMessage } from "../../lib/api.js";
 import { Plus, ChevronLeft, ChevronRight } from "lucide-react";
 
 const PAGE_SIZE = 25;
@@ -63,8 +64,8 @@ export function InsuranceCompaniesPage() {
       setOpen(false);
       setForm({ name: "", phone: "", email: "" });
       navigate(`/insurance-companies/${created.id}`);
-    } catch {
-      toast({ title: t("common.error"), variant: "destructive" });
+    } catch (err) {
+      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
     }
   }
 

@@ -13,6 +13,7 @@ import { Button } from "../../components/ui/button.js";
 import { Input } from "../../components/ui/input.js";
 import { Label } from "../../components/ui/label.js";
 import { toast } from "../../hooks/use-toast.js";
+import { getApiErrorMessage } from "../../lib/api.js";
 import { AlertTriangle } from "lucide-react";
 
 export function EmailIntakeDraftsPage() {
@@ -62,8 +63,8 @@ function EmailDraftCard({ draft }: { draft: Record<string, unknown> }) {
     try {
       await review.mutateAsync({ status: "approved", ...form });
       toast({ title: t("email_intake.draft_approved") });
-    } catch {
-      toast({ title: t("common.error"), variant: "destructive" });
+    } catch (err) {
+      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
     }
   }
 
@@ -71,8 +72,8 @@ function EmailDraftCard({ draft }: { draft: Record<string, unknown> }) {
     try {
       await review.mutateAsync({ status: "dismissed" });
       toast({ title: t("email_intake.draft_dismissed") });
-    } catch {
-      toast({ title: t("common.error"), variant: "destructive" });
+    } catch (err) {
+      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
     }
   }
 

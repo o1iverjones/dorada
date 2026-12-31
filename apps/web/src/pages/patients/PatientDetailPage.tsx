@@ -22,6 +22,7 @@ import { Label } from "../../components/ui/label.js";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "../../components/ui/dialog.js";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select.js";
 import { toast } from "../../hooks/use-toast.js";
+import { getApiErrorMessage } from "../../lib/api.js";
 import { Pencil, Plus, X } from "lucide-react";
 import { AdminNotesCard } from "../../components/shared/AdminNotesCard.js";
 import { ActivityLogCard } from "../../components/shared/ActivityLogCard.js";
@@ -127,8 +128,8 @@ export function PatientDetailPage() {
       await update.mutateAsync(payload);
       toast({ title: t("common.saved") });
       setEditing(false);
-    } catch {
-      toast({ title: t("common.error"), variant: "destructive" });
+    } catch (err) {
+      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
     }
   }
 
@@ -174,16 +175,16 @@ export function PatientDetailPage() {
       }
       toast({ title: t("common.saved") });
       setClaimDialogOpen(false);
-    } catch {
-      toast({ title: t("common.error"), variant: "destructive" });
+    } catch (err) {
+      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
     }
   }
 
   async function handleDeleteClaim(claimId: string) {
     try {
       await deleteClaim.mutateAsync(claimId);
-    } catch {
-      toast({ title: t("common.error"), variant: "destructive" });
+    } catch (err) {
+      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
     }
   }
 

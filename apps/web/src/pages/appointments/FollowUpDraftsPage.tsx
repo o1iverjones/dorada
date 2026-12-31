@@ -11,6 +11,7 @@ import { Button } from "../../components/ui/button.js";
 import { Badge } from "../../components/ui/badge.js";
 import { LoadingSpinner } from "../../components/shared/LoadingSpinner.js";
 import { toast } from "../../hooks/use-toast.js";
+import { getApiErrorMessage } from "../../lib/api.js";
 
 interface FollowUpDraft {
   id: string;
@@ -87,8 +88,8 @@ function DraftCard({ draft, expanded, onToggle }: { draft: FollowUpDraft; expand
       if (formState.pre_auth_mileage) payload.pre_auth_mileage = formState.pre_auth_mileage;
       await review.mutateAsync(payload);
       toast({ title: t("appointments.follow_up_approved") });
-    } catch {
-      toast({ title: t("common.error"), variant: "destructive" });
+    } catch (err) {
+      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
     }
   }
 
@@ -96,8 +97,8 @@ function DraftCard({ draft, expanded, onToggle }: { draft: FollowUpDraft; expand
     try {
       await review.mutateAsync({ status: "dismissed" });
       toast({ title: t("appointments.follow_up_dismissed") });
-    } catch {
-      toast({ title: t("common.error"), variant: "destructive" });
+    } catch (err) {
+      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
     }
   }
 

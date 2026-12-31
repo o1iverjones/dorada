@@ -5,7 +5,7 @@ import { randomUUID } from "crypto";
 import { authenticateAdmin } from "../../middleware/auth.js";
 import { requirePermission } from "../../middleware/rbac.js";
 import type { JwtPayload } from "../../middleware/auth.js";
-import { listUsers, createUser, updateUser, deleteUser, listRoles, createRole } from "./admin-users.service.js";
+import { listUsers, createUser, updateUser, deleteUser, listRoles, createRole, updateRole, deleteRole } from "./admin-users.service.js";
 import { writeActivityLog } from "../../lib/activityLog.js";
 import { sendEmail, welcomeAdminEmail } from "../../lib/email.js";
 import { config } from "../../config.js";
@@ -36,6 +36,11 @@ const UpdateProfileBody = z.object({
 const CreateRoleBody = z.object({
   name: z.string().min(1),
   permissions: z.array(z.string()).default([]),
+});
+
+const UpdateRoleBody = z.object({
+  name: z.string().min(1).optional(),
+  permissions: z.array(z.string()).optional(),
 });
 
 export default async function adminUsersRoutes(fastify: FastifyInstance) {
@@ -89,6 +94,25 @@ export default async function adminUsersRoutes(fastify: FastifyInstance) {
     const role = await createRole(body, payload.organization_id, fastify.prisma);
     await writeActivityLog(fastify.prisma, { organizationId: payload.organization_id, entityType: "admin_user", entityId: role.id, entityName: role.name, action: "role_created", adminId: payload.sub, adminName: payload.name ?? "Admin" });
     return reply.status(201).send(role);
+  });
+
+  const manageRoles = [authenticateAdmin, requirePermission("manage_system_settings")];
+
+  fastify.patch("/roles/:id", { preHandler: manageRoles }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const body = UpdateRoleBody.parse(req.body);
+    const payload = req.user as JwtPayload;
+    const role = await updateRole(id, body, payload.organization_id, fastify.prisma);
+    await writeActivityLog(fastify.prisma, { organizationId: payload.organization_id, entityType: "admin_user", entityId: role.id, entityName: role.name, action: "role_updated", adminId: payload.sub, adminName: payload.name ?? "Admin" });
+    return reply.send(role);
+  });
+
+  fastify.delete("/roles/:id", { preHandler: manageRoles }, async (req, reply) => {
+    const { id } = req.params as { id: string };
+    const payload = req.user as JwtPayload;
+    const deleted = await deleteRole(id, payload.organization_id, fastify.prisma);
+    await writeActivityLog(fastify.prisma, { organizationId: payload.organization_id, entityType: "admin_user", entityId: deleted.id, entityName: deleted.name, action: "role_deleted", adminId: payload.sub, adminName: payload.name ?? "Admin" });
+    return reply.send({ ok: true });
   });
 
   // PATCH /admin-users/me/profile — update own profile (name, phone, phone_ext)

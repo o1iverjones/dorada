@@ -20,6 +20,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { Badge } from "../../components/ui/badge.js";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "../../components/ui/dialog.js";
 import { toast } from "../../hooks/use-toast.js";
+import { getApiErrorMessage } from "../../lib/api.js";
 import { MapPin, ParkingCircle, ExternalLink, Bell, Pencil, Trash2, Plus, AlertTriangle, Stethoscope, X } from "lucide-react";
 import { useAuthStore } from "../../store/auth.js";
 
@@ -175,8 +176,8 @@ export function ClinicDetailPage() {
       await update.mutateAsync(body);
       toast({ title: t("common.saved") });
       setEditing(false);
-    } catch {
-      toast({ title: t("common.error"), variant: "destructive" });
+    } catch (err) {
+      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
     }
   }
 
@@ -190,8 +191,8 @@ export function ClinicDetailPage() {
       await setBlocks.mutateAsync(pendingBlockIds);
       toast({ title: t("common.saved") });
       setBlockDialogOpen(false);
-    } catch {
-      toast({ title: t("common.error"), variant: "destructive" });
+    } catch (err) {
+      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
     }
   }
 
@@ -222,24 +223,24 @@ export function ClinicDetailPage() {
       }
       toast({ title: t("common.saved") });
       setNoteDialogOpen(false);
-    } catch {
-      toast({ title: t("common.error"), variant: "destructive" });
+    } catch (err) {
+      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
     }
   }
 
   async function toggleInterpreterNoteActive(noteId: string, is_active: boolean) {
     try {
       await updateInterpreterNote.mutateAsync({ noteId, body: { is_active } });
-    } catch {
-      toast({ title: t("common.error"), variant: "destructive" });
+    } catch (err) {
+      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
     }
   }
 
   async function removeInterpreterNote(noteId: string) {
     try {
       await deleteInterpreterNote.mutateAsync(noteId);
-    } catch {
-      toast({ title: t("common.error"), variant: "destructive" });
+    } catch (err) {
+      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
     }
   }
 
@@ -365,8 +366,8 @@ export function ClinicDetailPage() {
                       onClick={async () => {
                         try {
                           await removeDoctor.mutateAsync(doc.id);
-                        } catch {
-                          toast({ title: t("common.error"), variant: "destructive" });
+                        } catch (err) {
+                          toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
                         }
                       }}
                       className="text-muted-foreground hover:text-destructive transition-colors"
@@ -387,8 +388,8 @@ export function ClinicDetailPage() {
                 try {
                   await addDoctor.mutateAsync(name);
                   setNewDoctorName("");
-                } catch {
-                  toast({ title: t("common.error"), variant: "destructive" });
+                } catch (err) {
+                  toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
                 }
               }}
             >

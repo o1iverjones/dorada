@@ -9,6 +9,7 @@ import { Input } from "../../components/ui/input.js";
 import { Label } from "../../components/ui/label.js";
 import { PhoneInput } from "../../components/ui/PhoneInput.js";
 import { toast } from "../../hooks/use-toast.js";
+import { getApiErrorMessage } from "../../lib/api.js";
 
 const CONTACT_OPTIONS = ["Text", "Phone", "Email", "Link", "Portal", "App"] as const;
 
@@ -58,8 +59,8 @@ export function NewAgencyPage() {
       const created = await create.mutateAsync(payload) as { id: string };
       toast({ title: t("agencies.new") });
       navigate(`/agencies/${created.id}`);
-    } catch {
-      toast({ title: t("common.error"), variant: "destructive" });
+    } catch (err) {
+      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
     }
   }
 

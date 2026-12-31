@@ -176,7 +176,7 @@ export const router: ReturnType<typeof createBrowserRouter> = createBrowserRoute
       },
       {
         path: "admin-users/roles",
-        element: <PermissionGuard permission="manage_admin_users"><RolesPage /></PermissionGuard>,
+        element: <RoleGuard roles={["Admin"]}><RolesPage /></RoleGuard>,
       },
       {
         path: "settings",

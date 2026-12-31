@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { api } from "../../lib/api.js";
+import { api, getApiErrorMessage } from "../../lib/api.js";
 import { PageHeader } from "../../components/shared/PageHeader.js";
 import { LoadingSpinner } from "../../components/shared/LoadingSpinner.js";
 import { Badge } from "../../components/ui/badge.js";
@@ -75,8 +75,8 @@ export function AdminUsersPage() {
       if (editForm.password) payload.password = editForm.password;
       await update.mutateAsync({ id: editUser.id, body: payload });
       toast({ title: t("admin_users.updated") });
-    } catch {
-      toast({ title: t("common.error"), variant: "destructive" });
+    } catch (err) {
+      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
     }
   }
 
@@ -91,8 +91,8 @@ export function AdminUsersPage() {
       if (form.role_id) payload.role_id = form.role_id;
       await create.mutateAsync(payload);
       toast({ title: t("admin_users.created") });
-    } catch {
-      toast({ title: t("common.error"), variant: "destructive" });
+    } catch (err) {
+      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
     }
   }
 
@@ -174,9 +174,11 @@ export function AdminUsersPage() {
         title={t("admin_users.title")}
         actions={
           <div className="flex gap-2">
-            <Button variant="outline" onClick={() => navigate("/admin-users/roles")}>
-              {t("admin_users.manage_roles")}
-            </Button>
+            {isSuperAdmin && (
+              <Button variant="outline" onClick={() => navigate("/admin-users/roles")}>
+                {t("admin_users.manage_roles")}
+              </Button>
+            )}
             {canManageUsers && (
               <Button onClick={() => setOpen(true)}>
                 <Plus className="mr-2 h-4 w-4" /> {t("admin_users.new")}
@@ -330,8 +332,8 @@ export function AdminUsersPage() {
                 try {
                   await remove.mutateAsync(deleteTarget!.id);
                   toast({ title: t("admin_users.deleted") });
-                } catch {
-                  toast({ title: t("common.error"), variant: "destructive" });
+                } catch (err) {
+                  toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
                 }
               }}
             >

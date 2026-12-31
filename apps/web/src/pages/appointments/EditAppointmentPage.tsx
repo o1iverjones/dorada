@@ -3,7 +3,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { useDebouncedSearch } from "../../hooks/useDebouncedSearch.js";
 import { useAppointment, useUpdateAppointment } from "../../hooks/useAppointments.js";
 import { useOrgTimezone } from "../../hooks/useSettings.js";
 import { toTzDateTimeInput, fromTzDateTimeInput } from "../../lib/timezone.js";
@@ -21,6 +22,7 @@ import { Button } from "../../components/ui/button.js";
 import { Input } from "../../components/ui/input.js";
 import { Label } from "../../components/ui/label.js";
 import { toast } from "../../hooks/use-toast.js";
+import { getApiErrorMessage } from "../../lib/api.js";
 import { DateTimePicker } from "../../components/ui/date-time-picker.js";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "../../components/ui/dialog.js";
 
@@ -56,12 +58,7 @@ export function EditAppointmentPage() {
 
   const { data: clinics } = useClinics({ limit: "500" });
   const { data: agencies } = useAgencies({ limit: "500" });
-  const [debouncedPatientSearch, setDebouncedPatientSearch] = useState("");
-  const patientDebounceRef = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const handlePatientSearch = useCallback((text: string) => {
-    clearTimeout(patientDebounceRef.current);
-    patientDebounceRef.current = setTimeout(() => setDebouncedPatientSearch(text), 250);
-  }, []);
+  const [debouncedPatientSearch, handlePatientSearch] = useDebouncedSearch();
   const { data: patients } = usePatients({
     limit: "50",
     ...(debouncedPatientSearch ? { search: debouncedPatientSearch } : {}),
@@ -98,7 +95,7 @@ export function EditAppointmentPage() {
     const clinicId = (a.clinic as Record<string, unknown>)?.id as string;
     setSelectedClinicId(clinicId ?? "");
     const patientName = (a.patient as Record<string, unknown>)?.name as string;
-    if (patientName) setDebouncedPatientSearch(patientName);
+    if (patientName) handlePatientSearch(patientName);
     reset({
       date_time: toTzDateTimeInput(a.date_time as string, tz),
       duration_minutes: a.duration_minutes as number,
@@ -132,8 +129,8 @@ export function EditAppointmentPage() {
       });
       toast({ title: t("appointments.updated") });
       navigate(`/appointments/${id}`);
-    } catch {
-      toast({ title: t("common.error"), variant: "destructive" });
+    } catch (err) {
+      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
     }
   }
 
