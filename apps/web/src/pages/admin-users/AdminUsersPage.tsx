@@ -174,9 +174,11 @@ export function AdminUsersPage() {
         title={t("admin_users.title")}
         actions={
           <div className="flex gap-2">
-            <Button variant="outline" onClick={() => navigate("/admin-users/roles")}>
-              {t("admin_users.manage_roles")}
-            </Button>
+            {isSuperAdmin && (
+              <Button variant="outline" onClick={() => navigate("/admin-users/roles")}>
+                {t("admin_users.manage_roles")}
+              </Button>
+            )}
             {canManageUsers && (
               <Button onClick={() => setOpen(true)}>
                 <Plus className="mr-2 h-4 w-4" /> {t("admin_users.new")}

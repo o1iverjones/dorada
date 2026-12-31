@@ -880,12 +880,30 @@
     "desc.appointments": "Scheduled appointments linked to clinics, patients, and agencies."
   },
   "roles": {
-    "title": "Roles",
+    "title": "Roles & Permissions",
     "new": "New role",
     "name": "Role name",
     "permissions": "Permissions",
-    "system": "System role",
-    "created": "Role created."
+    "system": "System",
+    "created": "Role created.",
+    "updated": "Role updated.",
+    "deleted": "Role deleted.",
+    "rename": "Rename role",
+    "delete": "Delete role",
+    "delete_confirm_title": "Delete role?",
+    "delete_confirm_body": "Are you sure you want to delete the role \"{{name}}\"? This cannot be undone.",
+    "delete_blocked_users": "Cannot delete \"{{name}}\" — {{count}} user(s) are still assigned to this role. Reassign them first.",
+    "locked_permission": "This permission cannot be removed — at least one role must keep it.",
+    "user_count": "{{count}} user(s)"
+  },
+  "permissions": {
+    "manage_appointments": "Manage appointments",
+    "manage_interpreters": "Manage interpreters",
+    "manage_clinics": "Manage clinics",
+    "manage_admin_users": "Manage admin users",
+    "manage_invoices": "Manage invoices",
+    "view_reports": "View reports",
+    "manage_system_settings": "Manage system settings"
   },
   "status": {
     "title": "Status",

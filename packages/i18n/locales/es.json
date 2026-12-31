@@ -880,12 +880,30 @@
     "desc.appointments": "Citas programadas vinculadas a clínicas, pacientes y agencias."
   },
   "roles": {
-    "title": "Roles",
+    "title": "Roles y permisos",
     "new": "Nuevo rol",
     "name": "Nombre del rol",
     "permissions": "Permisos",
-    "system": "Rol del sistema",
-    "created": "Rol creado."
+    "system": "Sistema",
+    "created": "Rol creado.",
+    "updated": "Rol actualizado.",
+    "deleted": "Rol eliminado.",
+    "rename": "Renombrar rol",
+    "delete": "Eliminar rol",
+    "delete_confirm_title": "¿Eliminar rol?",
+    "delete_confirm_body": "¿Estás seguro de que deseas eliminar el rol \"{{name}}\"? Esta acción no se puede deshacer.",
+    "delete_blocked_users": "No se puede eliminar \"{{name}}\" — {{count}} usuario(s) aún están asignados a este rol. Reasígnalos primero.",
+    "locked_permission": "Este permiso no se puede eliminar — al menos un rol debe mantenerlo.",
+    "user_count": "{{count}} usuario(s)"
+  },
+  "permissions": {
+    "manage_appointments": "Gestionar citas",
+    "manage_interpreters": "Gestionar intérpretes",
+    "manage_clinics": "Gestionar clínicas",
+    "manage_admin_users": "Gestionar usuarios admin",
+    "manage_invoices": "Gestionar facturas",
+    "view_reports": "Ver reportes",
+    "manage_system_settings": "Gestionar configuración del sistema"
   },
   "status": {
     "title": "Estado",
