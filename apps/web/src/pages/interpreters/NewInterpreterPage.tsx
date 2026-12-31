@@ -94,6 +94,9 @@ export function NewInterpreterPage() {
         city: rest.city || undefined,
         state: rest.state || undefined,
         zip_code: rest.zip_code || undefined,
+        payment_method: rest.payment_method || undefined,
+        pay_rate: Number.isFinite(rest.pay_rate) ? rest.pay_rate : undefined,
+        pay_rate_certified: Number.isFinite(rest.pay_rate_certified) ? rest.pay_rate_certified : undefined,
         preferred_cities: rest.preferred_cities ?? [],
       };
       const created = await create.mutateAsync(payload) as { id: string };
