@@ -19,7 +19,7 @@ import { PhoneLink } from "../../components/shared/PhoneLink.js";
 import { Label } from "../../components/ui/label.js";
 import { toast } from "../../hooks/use-toast.js";
 import { InterpreterAvatar } from "../../components/shared/InterpreterAvatar.js";
-import { api } from "../../lib/api.js";
+import { api, getApiErrorMessage } from "../../lib/api.js";
 import { X } from "lucide-react";
 
 export function InterpreterDetailPage() {
@@ -93,8 +93,8 @@ export function InterpreterDetailPage() {
       await update.mutateAsync(payload);
       toast({ title: t("common.saved") });
       setEditing(false);
-    } catch {
-      toast({ title: t("common.error"), variant: "destructive" });
+    } catch (err) {
+      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
     }
   }
 
@@ -106,8 +106,8 @@ export function InterpreterDetailPage() {
       await api.uploadFile(`/interpreters/${id}/photo`, formData);
       await qc.invalidateQueries({ queryKey: ["interpreters", id] });
       toast({ title: "Photo updated." });
-    } catch {
-      toast({ title: t("common.error"), variant: "destructive" });
+    } catch (err) {
+      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
     } finally {
       setPhotoUploading(false);
     }
@@ -409,7 +409,7 @@ export function InterpreterDetailPage() {
                           onClick={() => {
                             const updated = ((interp.preferred_cities as string[]) ?? []).filter((c) => c !== city);
                             update.mutate({ preferred_cities: updated }, {
-                              onError: () => toast({ title: t("common.error"), variant: "destructive" }),
+                              onError: (err) => toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" }),
                             });
                           }}
                           className="ml-0.5 text-muted-foreground hover:text-destructive transition-colors"

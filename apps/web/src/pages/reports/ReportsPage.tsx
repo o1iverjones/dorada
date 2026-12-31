@@ -11,6 +11,7 @@ import { Label } from "../../components/ui/label.js";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select.js";
 import { StatusBadge } from "../../components/shared/StatusBadge.js";
 import { toast } from "../../hooks/use-toast.js";
+import { getApiErrorMessage } from "../../lib/api.js";
 import { Download, FileText, Eye, ChevronLeft, ChevronRight, TableProperties } from "lucide-react";
 
 const REPORT_TYPES = [
@@ -84,8 +85,8 @@ export function ReportsPage() {
       const result = await generate.mutateAsync({ type: selectedType, format, filters: buildFilters() }) as { job_id: string };
       setPendingJobId(result.job_id);
       toast({ title: t("reports.generating") });
-    } catch {
-      toast({ title: t("common.error"), variant: "destructive" });
+    } catch (err) {
+      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
     }
   }
 
@@ -258,7 +259,7 @@ export function ReportsPage() {
                       size="sm"
                       variant="outline"
                       onClick={() => downloadReport(jobData.download_url as string, pendingFilename)
-                        .catch(() => toast({ title: t("common.error"), variant: "destructive" }))}
+                        .catch((err) => toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" }))}
                     >
                       <Download className="mr-2 h-4 w-4" /> {t("reports.download")}
                     </Button>
@@ -436,7 +437,7 @@ export function ReportsPage() {
                                     (j.filters as Record<string, unknown>) ?? {},
                                     interpreterMap,
                                   ),
-                                ).catch(() => toast({ title: t("common.error"), variant: "destructive" }))}
+                                ).catch((err) => toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" }))}
                               >
                                 <Download className="h-4 w-4" />
                               </Button>

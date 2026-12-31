@@ -22,6 +22,7 @@ import { Button } from "../../components/ui/button.js";
 import { Input } from "../../components/ui/input.js";
 import { Label } from "../../components/ui/label.js";
 import { toast } from "../../hooks/use-toast.js";
+import { getApiErrorMessage } from "../../lib/api.js";
 import { DateTimePicker } from "../../components/ui/date-time-picker.js";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "../../components/ui/dialog.js";
 
@@ -128,8 +129,8 @@ export function EditAppointmentPage() {
       });
       toast({ title: t("appointments.updated") });
       navigate(`/appointments/${id}`);
-    } catch {
-      toast({ title: t("common.error"), variant: "destructive" });
+    } catch (err) {
+      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
     }
   }
 

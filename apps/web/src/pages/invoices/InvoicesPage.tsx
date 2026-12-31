@@ -11,6 +11,7 @@ import { Button } from "../../components/ui/button.js";
 import { Card, CardContent } from "../../components/ui/card.js";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "../../components/ui/dialog.js";
 import { toast } from "../../hooks/use-toast.js";
+import { getApiErrorMessage } from "../../lib/api.js";
 import { CheckCircle, Clock, AlertTriangle } from "lucide-react";
 
 const LONG_APPT_MINUTES = 120;
@@ -232,8 +233,8 @@ function ApproveDialog({ invoice, onClose }: { invoice: Invoice; onClose: () => 
       await approve.mutateAsync({});
       toast({ title: t("invoices.approved_success") });
       onClose();
-    } catch {
-      toast({ title: t("common.error"), variant: "destructive" });
+    } catch (err) {
+      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
     }
   }
 

@@ -132,6 +132,11 @@ export function setTokens(accessToken: string, refreshToken: string) {
   localStorage.setItem("dorada_access_token_ts", String(Date.now()));
 }
 
+export function getApiErrorMessage(err: unknown): string | undefined {
+  if (err instanceof ApiError) return err.message;
+  return undefined;
+}
+
 export const api = {
   get: <T>(path: string) => request<T>(path),
   post: <T>(path: string, body?: unknown) =>

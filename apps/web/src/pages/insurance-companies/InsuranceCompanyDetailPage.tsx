@@ -15,6 +15,7 @@ import { formatPhoneInput } from "../../lib/phone.js";
 import { PhoneLink } from "../../components/shared/PhoneLink.js";
 import { Label } from "../../components/ui/label.js";
 import { toast } from "../../hooks/use-toast.js";
+import { getApiErrorMessage } from "../../lib/api.js";
 import { AlertTriangle } from "lucide-react";
 import { useAuthStore } from "../../store/auth.js";
 
@@ -64,8 +65,8 @@ export function InsuranceCompanyDetailPage() {
       await update.mutateAsync(body);
       toast({ title: t("common.saved") });
       setEditing(false);
-    } catch {
-      toast({ title: t("common.error"), variant: "destructive" });
+    } catch (err) {
+      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
     }
   }
 

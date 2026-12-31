@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { api } from "../../lib/api.js";
+import { api, getApiErrorMessage } from "../../lib/api.js";
 import { PageHeader } from "../../components/shared/PageHeader.js";
 import { LoadingSpinner } from "../../components/shared/LoadingSpinner.js";
 import { Button } from "../../components/ui/button.js";
@@ -77,8 +77,8 @@ export function RolesPage() {
         permissions: Object.entries(createForm.permissions).filter(([, v]) => v).map(([k]) => k),
       });
       toast({ title: t("roles.created") });
-    } catch {
-      toast({ title: t("common.error"), variant: "destructive" });
+    } catch (err) {
+      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
     }
   }
 
@@ -99,8 +99,8 @@ export function RolesPage() {
       await update.mutateAsync({ id: renameTarget.id, body: { name: renameName } });
       toast({ title: t("roles.updated") });
       setRenameTarget(null);
-    } catch {
-      toast({ title: t("common.error"), variant: "destructive" });
+    } catch (err) {
+      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
     }
   }
 

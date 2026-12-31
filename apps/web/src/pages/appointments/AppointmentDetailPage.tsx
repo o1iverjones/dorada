@@ -20,6 +20,7 @@ import { Button } from "../../components/ui/button.js";
 import { Input } from "../../components/ui/input.js";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "../../components/ui/dialog.js";
 import { toast } from "../../hooks/use-toast.js";
+import { getApiErrorMessage } from "../../lib/api.js";
 import { MapPin, ParkingCircle, ExternalLink, ClipboardList, StickyNote, Copy, Pencil, FileCheck, Images, AlertTriangle, UserX } from "lucide-react";
 import { DateTimePicker } from "../../components/ui/date-time-picker.js";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select.js";
@@ -300,8 +301,8 @@ export function AppointmentDetailPage() {
     try {
       await cancel.mutateAsync(undefined);
       toast({ title: t("appointments.cancelled") });
-    } catch {
-      toast({ title: t("common.error"), variant: "destructive" });
+    } catch (err) {
+      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
     }
   }
 
@@ -309,8 +310,8 @@ export function AppointmentDetailPage() {
     try {
       await reactivate.mutateAsync(undefined);
       toast({ title: t("appointments.reactivated") });
-    } catch {
-      toast({ title: t("common.error"), variant: "destructive" });
+    } catch (err) {
+      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
     }
   }
 
@@ -559,7 +560,7 @@ export function AppointmentDetailPage() {
                             await patchPayRate.mutateAsync(val);
                             setEditingPayRate(false);
                             toast({ title: t("common.saved") });
-                          } catch { toast({ title: t("common.error"), variant: "destructive" }); }
+                          } catch (err) { toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" }); }
                         }}
                       >{t("common.save")}</Button>
                       <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setEditingPayRate(false)}>{t("common.cancel")}</Button>
@@ -585,7 +586,7 @@ export function AppointmentDetailPage() {
                             try {
                               await patchPayRate.mutateAsync(null);
                               toast({ title: t("common.saved") });
-                            } catch { toast({ title: t("common.error"), variant: "destructive" }); }
+                            } catch (err) { toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" }); }
                           }}
                         >{t("appointments.pay_rate_clear")}</button>
                       )}
@@ -769,7 +770,7 @@ export function AppointmentDetailPage() {
                                 onChange={() => {
                                   manualConfirm.mutate((o.interpreter as Record<string, unknown>)?.id as string, {
                                     onSuccess: () => toast({ title: t("appointments.manually_accepted") }),
-                                    onError: () => toast({ title: t("common.error"), variant: "destructive" }),
+                                    onError: (err) => toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" }),
                                   });
                                 }}
                               />
@@ -781,7 +782,7 @@ export function AppointmentDetailPage() {
                             disabled={deleteOffer.isPending}
                             onClick={() => deleteOffer.mutate(o.id as string, {
                               onSuccess: () => toast({ title: "Offer deleted" }),
-                              onError: () => toast({ title: t("common.error"), variant: "destructive" }),
+                              onError: (err) => toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" }),
                             })}
                             className="text-xs font-medium text-red-600 hover:text-red-800 hover:underline disabled:opacity-40"
                           >
@@ -886,8 +887,8 @@ export function AppointmentDetailPage() {
                       await refetch();
                       toast({ title: t("common.saved") });
                       setEditingPatientArrived(false);
-                    } catch {
-                      toast({ title: t("common.error"), variant: "destructive" });
+                    } catch (err) {
+                      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
                     }
                   }}>{t("common.save")}</Button>
                   <Button size="sm" variant="outline" onClick={() => setEditingPatientArrived(false)}>{t("common.cancel")}</Button>
@@ -922,8 +923,8 @@ export function AppointmentDetailPage() {
                       await refetch();
                       toast({ title: t("common.saved") });
                       setEditingClockOut(false);
-                    } catch {
-                      toast({ title: t("common.error"), variant: "destructive" });
+                    } catch (err) {
+                      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
                     }
                   }}>{t("common.save")}</Button>
                   <Button size="sm" variant="outline" onClick={() => setEditingClockOut(false)}>{t("common.cancel")}</Button>

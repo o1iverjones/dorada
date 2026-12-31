@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { api } from "../../lib/api.js";
+import { api, getApiErrorMessage } from "../../lib/api.js";
 import { useLocaleStrings } from "../../hooks/useSettings.js";
 import { PageHeader } from "../../components/shared/PageHeader.js";
 import { LoadingSpinner } from "../../components/shared/LoadingSpinner.js";
@@ -30,8 +30,8 @@ export function LocalizationPage() {
       await save.mutateAsync({ strings: overrides });
       toast({ title: t("common.saved") });
       setOverrides({});
-    } catch {
-      toast({ title: t("common.error"), variant: "destructive" });
+    } catch (err) {
+      toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
     }
   }
 

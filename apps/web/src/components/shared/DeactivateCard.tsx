@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "../ui/card.js";
 import { Button } from "../ui/button.js";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "../ui/dialog.js";
 import { toast } from "../../hooks/use-toast.js";
+import { getApiErrorMessage } from "../../lib/api.js";
 import { useEntityStatus, type StatusEntity } from "../../hooks/useEntityNotes.js";
 import { AlertTriangle } from "lucide-react";
 
@@ -101,8 +102,8 @@ export function DeactivateCard({ entity, id, isActive }: DeactivateCardProps) {
                   await reactivate.mutateAsync();
                   setReactivateOpen(false);
                   toast({ title: t("status.reactivated_toast", { entity: label }) });
-                } catch {
-                  toast({ title: t("common.error"), variant: "destructive" });
+                } catch (err) {
+                  toast({ title: t("common.error"), description: getApiErrorMessage(err), variant: "destructive" });
                 }
               }}
             >
