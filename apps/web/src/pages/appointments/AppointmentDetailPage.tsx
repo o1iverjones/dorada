@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { getSocket } from "../../lib/socket.js";
@@ -7,6 +7,7 @@ import { useInterpreters } from "../../hooks/useInterpreters.js";
 import { useClinic, useClinics, useClinicDoctors } from "../../hooks/useClinics.js";
 import { useAgencies } from "../../hooks/useAgencies.js";
 import { usePatients, useUpdatePatient } from "../../hooks/usePatients.js";
+import { useDebouncedSearch } from "../../hooks/useDebouncedSearch.js";
 import { useOrgTimezone, useSystemSettings, useInterpreterRates, useShowLanguage } from "../../hooks/useSettings.js";
 import { formatInTz, toTzDateTimeInput, fromTzDateTimeInput } from "../../lib/timezone.js";
 import { PageHeader } from "../../components/shared/PageHeader.js";
@@ -119,12 +120,7 @@ export function AppointmentDetailPage() {
   const [clockInForm, setClockInForm] = useState("");
   const [patientArrivedForm, setPatientArrivedForm] = useState("");
   const [clockOutForm, setClockOutForm] = useState("");
-  const [debouncedPatientSearch, setDebouncedPatientSearch] = useState("");
-  const patientDebounceRef = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const handlePatientSearch = useCallback((text: string) => {
-    clearTimeout(patientDebounceRef.current);
-    patientDebounceRef.current = setTimeout(() => setDebouncedPatientSearch(text), 250);
-  }, []);
+  const [debouncedPatientSearch, handlePatientSearch] = useDebouncedSearch();
   const [confirmUnassign, setConfirmUnassign] = useState(false);
   const [editingPayRate, setEditingPayRate] = useState(false);
   const [payRateForm, setPayRateForm] = useState("");
