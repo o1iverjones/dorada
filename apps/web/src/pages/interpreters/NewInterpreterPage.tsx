@@ -48,7 +48,7 @@ export function NewInterpreterPage() {
 
   const { register, control, handleSubmit, watch, setValue, formState: { errors, isSubmitting } } = useForm<FormData>({
     resolver: zodResolver(schema),
-    defaultValues: { type: "qualified", languages: [], preferred_cities: [] },
+    defaultValues: { type: "qualified", languages: ["es"], preferred_cities: [] },
   });
 
   useEffect(() => {
