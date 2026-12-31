@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { getSocket } from "../../lib/socket.js";
@@ -119,6 +119,12 @@ export function AppointmentDetailPage() {
   const [clockInForm, setClockInForm] = useState("");
   const [patientArrivedForm, setPatientArrivedForm] = useState("");
   const [clockOutForm, setClockOutForm] = useState("");
+  const [debouncedPatientSearch, setDebouncedPatientSearch] = useState("");
+  const patientDebounceRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const handlePatientSearch = useCallback((text: string) => {
+    clearTimeout(patientDebounceRef.current);
+    patientDebounceRef.current = setTimeout(() => setDebouncedPatientSearch(text), 250);
+  }, []);
   const [confirmUnassign, setConfirmUnassign] = useState(false);
   const [editingPayRate, setEditingPayRate] = useState(false);
   const [payRateForm, setPayRateForm] = useState("");
@@ -160,7 +166,10 @@ export function AppointmentDetailPage() {
   // Lookup data for edit mode
   const { data: clinicsData } = useClinics({ limit: "500" });
   const { data: agenciesData } = useAgencies({ limit: "500" });
-  const { data: patientsData } = usePatients({ limit: "500" });
+  const { data: patientsData } = usePatients({
+    limit: "50",
+    ...(debouncedPatientSearch ? { search: debouncedPatientSearch } : {}),
+  });
   const { data: settings } = useSystemSettings();
   const { data: ratesData } = useInterpreterRates();
 
@@ -419,7 +428,7 @@ export function AppointmentDetailPage() {
               <div className="px-6 py-2.5 even:bg-muted/40">
                 {editing ? (
                   <InlineRow label={t("appointments.patient")}>
-                    <AutocompleteInput options={patientOptions} value={form.patient_id} onChange={(v) => set("patient_id", v)} placeholder={t("common.search")} />
+                    <AutocompleteInput options={patientOptions} value={form.patient_id} onChange={(v) => set("patient_id", v)} onSearchChange={handlePatientSearch} placeholder={t("common.search")} />
                   </InlineRow>
                 ) : (
                   <Field label={t("appointments.patient")} value={
