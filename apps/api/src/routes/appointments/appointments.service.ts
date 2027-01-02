@@ -21,6 +21,13 @@ import { normalizeFileRef, resolveFileUrl, AVATAR_URL_TTL } from "../../integrat
 import { distanceMiles } from "../../lib/geo.js";
 import { sendExpoPushNotifications, sendWebPushNotification } from "../../lib/push.js";
 
+const MIN_BILLABLE_MINUTES = 120;
+
+function computeBillableMinutes(actualMinutes: number): number {
+  if (actualMinutes <= MIN_BILLABLE_MINUTES) return MIN_BILLABLE_MINUTES;
+  return Math.ceil(actualMinutes / 15) * 15;
+}
+
 async function logActivity(
   appointmentId: string,
   organizationId: string,
@@ -536,8 +543,8 @@ export async function patchClockTimes(
   const actualMinutes = inTime && outTime ? Math.round((outTime.getTime() - inTime.getTime()) / 60000) : undefined;
 
   // Calculate billable minutes when clock_out is being set
-  const billableMinutes = (actualMinutes !== undefined && appt!.certification)
-    ? Math.max(actualMinutes, appt!.certification.minimum_billable_minutes)
+  const billableMinutes = actualMinutes !== undefined
+    ? computeBillableMinutes(actualMinutes)
     : undefined;
 
   const shouldComplete =
@@ -1105,7 +1112,7 @@ export async function clockOut(appointmentId: string, interpreterId: string, pri
 
   const now = new Date();
   const actualMinutes = appt.clock_in_time ? diffMinutes(appt.clock_in_time.toISOString(), now.toISOString()) : 0;
-  const billableMinutes = Math.max(actualMinutes, appt.certification.minimum_billable_minutes);
+  const billableMinutes = computeBillableMinutes(actualMinutes);
 
   await prisma.appointment.update({
     where: { id: appointmentId },
