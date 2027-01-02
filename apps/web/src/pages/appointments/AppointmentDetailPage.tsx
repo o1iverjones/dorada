@@ -1217,14 +1217,9 @@ function BillingCard({ appointmentId, appointment, editing }: { appointmentId: s
   const rawAmount = b.billing_amount as unknown as string | number | null;
   const initialAmount = rawAmount != null && Number(rawAmount) !== 0 ? String(rawAmount) : "";
   const [amountInput, setAmountInput] = useState(initialAmount);
-  const [statusOpen, setStatusOpen] = useState(false);
-  const [statusSearch, setStatusSearch] = useState("");
-  const statusRef = useRef<HTMLDivElement>(null);
-
   const currentStatus = (b.billing_status as string) ?? "";
-  const filteredStatuses = statusSearch.trim()
-    ? BILLING_STATUSES.filter((s) => s.toLowerCase().includes(statusSearch.toLowerCase()))
-    : BILLING_STATUSES;
+
+  const billingStatusOptions = BILLING_STATUSES.map((s) => ({ value: s, label: s }));
 
   function saveAmount() {
     const val = amountInput.trim() === "" ? null : parseFloat(amountInput);
@@ -1233,21 +1228,8 @@ function BillingCard({ appointmentId, appointment, editing }: { appointmentId: s
   }
 
   function selectStatus(status: string) {
-    patch.mutate({ billing_status: status });
-    setStatusOpen(false);
-    setStatusSearch("");
+    if (status !== currentStatus) patch.mutate({ billing_status: status });
   }
-
-  useEffect(() => {
-    function handleClickOutside(e: MouseEvent) {
-      if (statusRef.current && !statusRef.current.contains(e.target as Node)) {
-        setStatusOpen(false);
-        setStatusSearch("");
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
 
   const statusColorClass =
     currentStatus === "Paid" ? "text-green-700 font-bold" :
@@ -1290,47 +1272,13 @@ function BillingCard({ appointmentId, appointment, editing }: { appointmentId: s
         <div className="flex items-center justify-between text-sm">
           <span className="text-muted-foreground">{t("appointments.billing_status")}</span>
           {editing ? (
-            <div ref={statusRef} className="relative w-48">
-              <button
-                type="button"
-                onClick={() => { setStatusOpen(!statusOpen); setStatusSearch(""); }}
-                disabled={patch.isPending}
-                className={`w-full rounded-md border px-3 py-1.5 text-sm text-left bg-background hover:bg-muted transition-colors ${
-                  currentStatus === "Paid" ? "border-green-500 text-green-700 font-medium" :
-                  currentStatus === "Lost" ? "border-red-300 text-red-700 font-medium" :
-                  ""
-                }`}
-              >
-                {currentStatus || <span className="text-muted-foreground">{t("common.select")}</span>}
-              </button>
-              {statusOpen && (
-                <div className="absolute z-50 right-0 mt-1 w-full rounded-md border bg-popover shadow-md">
-                  <input
-                    type="text"
-                    value={statusSearch}
-                    onChange={(e) => setStatusSearch(e.target.value)}
-                    placeholder={t("common.search")}
-                    className="w-full border-b px-3 py-2 text-sm bg-background outline-none"
-                    autoFocus
-                  />
-                  <ul className="max-h-52 overflow-y-auto">
-                    {filteredStatuses.map((s) => (
-                      <li
-                        key={s}
-                        onMouseDown={(e) => { e.preventDefault(); selectStatus(s); }}
-                        className={`cursor-pointer px-3 py-2 text-sm ${
-                          s === currentStatus ? "bg-accent text-accent-foreground font-medium" : "hover:bg-muted"
-                        }`}
-                      >
-                        {s}
-                      </li>
-                    ))}
-                    {filteredStatuses.length === 0 && (
-                      <li className="px-3 py-2 text-sm text-muted-foreground">{t("common.no_results")}</li>
-                    )}
-                  </ul>
-                </div>
-              )}
+            <div className="w-48">
+              <AutocompleteInput
+                options={billingStatusOptions}
+                value={currentStatus}
+                onChange={selectStatus}
+                placeholder={t("common.select")}
+              />
             </div>
           ) : (
             <span className={statusColorClass}>{currentStatus || "—"}</span>
