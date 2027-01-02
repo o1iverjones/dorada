@@ -185,7 +185,6 @@ export function AppointmentDetailPage() {
 
   const { data: interpreters } = useInterpreters({
     limit: "100",
-    ...(isCertified ? { type: "certified" } : {}),
     ...(apptDateTime ? { check_availability_on: apptDateTime } : {}),
     ...(isPastAppointment ? { include_inactive: "true" } : {}),
   });
@@ -222,6 +221,11 @@ export function AppointmentDetailPage() {
       : allInterpreterList.map((i) => i.id as string),
   );
   const interpretersForOffer = [...allInterpreterList].sort((a, b) => {
+    if (isCertified) {
+      const aType = (a.type as string) === "certified" ? 0 : 1;
+      const bType = (b.type as string) === "certified" ? 0 : 1;
+      if (aType !== bType) return aType - bType;
+    }
     const aMatch = cityMatchedIds.has(a.id as string) ? 0 : 1;
     const bMatch = cityMatchedIds.has(b.id as string) ? 0 : 1;
     return aMatch - bMatch;
@@ -824,6 +828,7 @@ export function AppointmentDetailPage() {
               selectedInterpreters={selectedInterpreters}
               setSelectedInterpreters={setSelectedInterpreters}
               interpreterConflicts={interpreterConflicts ?? {}}
+              isCertifiedAppointment={isCertified}
               tz={tz}
               t={t}
             />
@@ -1495,6 +1500,7 @@ function InterpreterSearch({
   selectedInterpreters,
   setSelectedInterpreters,
   interpreterConflicts,
+  isCertifiedAppointment,
   tz,
   t,
 }: {
@@ -1505,6 +1511,7 @@ function InterpreterSearch({
   selectedInterpreters: string[];
   setSelectedInterpreters: React.Dispatch<React.SetStateAction<string[]>>;
   interpreterConflicts: InterpreterConflictsMap;
+  isCertifiedAppointment: boolean;
   tz: string;
   t: (key: string) => string;
 }) {
@@ -1560,7 +1567,11 @@ function InterpreterSearch({
                   }
                 />
                 <span className="text-sm font-medium">{interp.name as string}</span>
-                <span className="text-sm text-muted-foreground capitalize">{interp.type as string}</span>
+                {isCertifiedAppointment && (interp.type as string) === "qualified" ? (
+                  <span className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-amber-100 text-amber-700 border border-amber-200">{t("interpreters.qualified")}</span>
+                ) : (
+                  <span className="text-sm text-muted-foreground capitalize">{interp.type as string}</span>
+                )}
                 {!cityMatchedIds.has(interp.id as string) && (
                   <span className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-gray-100 text-gray-500 border border-gray-200">{t("appointments.outside_preferred_area")}</span>
                 )}
