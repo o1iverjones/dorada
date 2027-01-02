@@ -122,6 +122,7 @@ export function AppointmentDetailPage() {
   const [patientArrivedForm, setPatientArrivedForm] = useState("");
   const [clockOutForm, setClockOutForm] = useState("");
   const [debouncedPatientSearch, handlePatientSearch] = useDebouncedSearch();
+  const statusManuallyChanged = useRef(false);
   const [confirmUnassign, setConfirmUnassign] = useState(false);
   const [editingPayRate, setEditingPayRate] = useState(false);
   const [payRateForm, setPayRateForm] = useState("");
@@ -254,6 +255,7 @@ export function AppointmentDetailPage() {
       dob: ((a!.patient as Record<string, unknown>)?.date_of_birth as string | null)?.slice(0, 10) ?? "",
       status: a!.status as string,
     });
+    statusManuallyChanged.current = false;
     setEditing(true);
   }
 
@@ -281,7 +283,7 @@ export function AppointmentDetailPage() {
         interpreter_b_id: form.interpreter_b_id || null,
         pre_auth_amount: form.pre_auth_amount,
         pre_auth_mileage: Math.round(form.pre_auth_mileage),
-        ...(form.status !== (a!.status as string) ? { status: form.status as import("@dorada/types").AppointmentStatus } : {}),
+        ...(statusManuallyChanged.current ? { status: form.status as import("@dorada/types").AppointmentStatus } : {}),
       });
     } catch (err) {
       console.error("[save] appointment update failed:", err);
@@ -654,7 +656,7 @@ export function AppointmentDetailPage() {
               <div className="px-6 py-2.5 even:bg-muted/40">
                 {editing ? (
                   <InlineRow label={t("appointments.status")} wide>
-                    <Select value={form.status} onValueChange={(v) => set("status", v)}>
+                    <Select value={form.status} onValueChange={(v) => { set("status", v); statusManuallyChanged.current = true; }}>
                       <SelectTrigger className="h-7 text-sm">
                         <SelectValue />
                       </SelectTrigger>
