@@ -1074,6 +1074,7 @@
     "telemed": "Telemed",
     "in_person": "In-person",
     "in_person_but_telemed": "In-person but Telemed",
-    "changed_time_waiting_order": "Changed time / waiting order"
+    "changed_time_waiting_order": "Changed time / waiting order",
+    "other_agency_covered": "Other agency covered"
   }
 }

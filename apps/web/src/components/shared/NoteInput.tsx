@@ -35,6 +35,7 @@ const SUGGESTION_KEYS = [
   "notes.in_person",
   "notes.in_person_but_telemed",
   "notes.changed_time_waiting_order",
+  "notes.other_agency_covered",
 ];
 
 interface NoteInputProps {

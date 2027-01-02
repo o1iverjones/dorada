@@ -1074,6 +1074,7 @@
     "telemed": "Telemedicina",
     "in_person": "En persona",
     "in_person_but_telemed": "En persona pero Telemedicina",
-    "changed_time_waiting_order": "Cambio de hora / orden de espera"
+    "changed_time_waiting_order": "Cambio de hora / orden de espera",
+    "other_agency_covered": "Otra agencia cubrió"
   }
 }
