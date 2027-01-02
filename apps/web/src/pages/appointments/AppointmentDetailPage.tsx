@@ -1224,7 +1224,7 @@ function BillingCard({ appointmentId, appointment, editing }: { appointmentId: s
   function saveAmount() {
     const val = amountInput.trim() === "" ? null : parseFloat(amountInput);
     if (val !== null && isNaN(val)) return;
-    patch.mutate({ billing_amount: val });
+    setTimeout(() => patch.mutate({ billing_amount: val }), 0);
   }
 
   function selectStatus(status: string) {
